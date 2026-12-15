@@ -49,9 +49,10 @@
     <div class="container min-vh-100 d-flex align-items-center justify-content-center">
         <div class="card card-karmayogi w-100" style="max-width: 500px;">
             <div class="text-center mb-4">
-                <img src="./logo.png" alt="Karmayogi Pragya Logo" class="mb-3" style="height: 75px; width: auto; object-fit: contain; filter: drop-shadow(0 4px 10px rgba(0,0,0,0.08));">
-                <h2 class="fw-bold" style="color: var(--primary-navy); letter-spacing: -0.5px;">Karmayogi Pragya</h2>
-                <p class="text-muted small">Competency Discovery & Learning Intelligence Platform</p>
+                <img src="./logo.png" alt="Karmayogi Pragya Logo" class="mb-3" style="height: 72px; width: auto; object-fit: contain;">
+                <span class="badge bg-light text-primary border d-inline-block mb-2">Mission Karmayogi &middot; Domain Intake</span>
+                <h2 class="fw-bold" style="color: var(--primary-navy);">Karmayogi Pragya</h2>
+                <p class="text-muted small">Competency Discovery &amp; Learning Intelligence Platform</p>
             </div>
             
             <div class="mb-3">
@@ -92,6 +93,14 @@
     </div>
 
     <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const userSession = (typeof getUserSession === 'function') ? getUserSession() : {};
+            const nameInput = document.getElementById('learnerName');
+            if (nameInput && !nameInput.value && userSession.name && !userSession.name.includes('Aditya Sharma')) {
+                nameInput.value = userSession.name;
+            }
+        });
+
         function startOnboarding() {
             const name = document.getElementById('learnerName').value.trim();
             const topic = document.getElementById('targetTopic').value.trim();

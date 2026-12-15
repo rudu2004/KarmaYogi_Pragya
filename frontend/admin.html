@@ -33,9 +33,9 @@
 
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
-    <!-- Inter Font -->
+    <!-- Plus Jakarta Sans + Noto Sans Devanagari Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Noto+Sans+Devanagari:wght@400;500;600;700&display=swap" rel="stylesheet">
     <!-- FontAwesome 6 -->
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" rel="stylesheet">
 
@@ -43,11 +43,11 @@
         tailwind.config = {
             theme: {
                 extend: {
-                    fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] },
+                    fontFamily: { sans: ['Plus Jakarta Sans', 'Noto Sans Devanagari', 'system-ui', 'sans-serif'] },
                     colors: {
-                        navy: { 50: '#f0f3f9', 100: '#d9e0f0', 200: '#b3c1e1', 400: '#6682c4', 600: '#2c4a8a', 800: '#1a2d54', 900: '#0f1b33' },
+                        navy: { 50: '#f0f4fa', 100: '#dbe4f3', 200: '#b7c9e7', 400: '#4f6eb5', 600: '#1e3a8a', 800: '#13233f', 900: '#0a1628' },
                         deficit: '#dc2626',
-                        adequate: '#f59e0b',
+                        adequate: '#d97706',
                         proficient: '#059669',
                     }
                 }
@@ -56,30 +56,37 @@
     </script>
 
     <style>
-        * { font-family: 'Inter', system-ui, sans-serif; }
-        body { background: #FFFFFF; }
+        * { font-family: 'Plus Jakarta Sans', 'Noto Sans Devanagari', system-ui, sans-serif; }
+        body { background: #F6F8FC; }
 
         /* Sidebar */
         .sidebar {
-            width: 260px; min-height: 100vh;
-            background: linear-gradient(180deg, #0f1b33 0%, #1a2d54 100%);
+            width: 264px; min-height: 100vh;
+            background: linear-gradient(180deg, #0A1628 0%, #13233F 100%);
             display: flex; flex-direction: column;
             position: fixed; top: 0; left: 0; z-index: 50;
+            transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1);
         }
         .sidebar-link {
             display: flex; align-items: center; gap: 12px;
-            padding: 11px 20px; color: #b3c1e1;
+            padding: 11px 20px; min-height: 44px; color: #cbd5e1;
             font-size: 14px; font-weight: 500;
-            text-decoration: none; border-radius: 8px;
-            margin: 2px 10px; transition: all 0.2s;
+            text-decoration: none; border-radius: 10px;
+            margin: 2px 10px; transition: all 0.2s; border-left: 3px solid transparent;
         }
-        .sidebar-link:hover { background: rgba(255,255,255,0.08); color: #fff; }
+        .sidebar-link:hover { background: rgba(255,255,255,0.08); color: #fff; border-left-color: #f59e0b; }
         .sidebar-link.active {
-            background: rgba(255,255,255,0.12); color: #fff;
-            border-left: 3px solid #60a5fa;
+            background: linear-gradient(135deg, rgba(217, 119, 6, 0.22) 0%, rgba(37, 99, 235, 0.22) 100%);
+            color: #fff;
+            border-left: 3px solid #f59e0b;
         }
 
-        .main-area { margin-left: 260px; min-height: 100vh; }
+        .main-area { margin-left: 264px; min-height: 100vh; }
+        @media (max-width: 992px) {
+            .sidebar { transform: translateX(-100%); }
+            .sidebar.open { transform: translateX(0); }
+            .main-area { margin-left: 0; }
+        }
 
         /* KPI Cards */
         .kpi-card {
@@ -146,6 +153,8 @@
 </head>
 <body class="antialiased text-slate-800">
 
+    <div id="adminToast" class="fixed bottom-6 right-6 z-50 hidden px-4 py-3 rounded-xl shadow-lg text-sm font-semibold"></div>
+    <div id="sidebarBackdrop" class="hidden fixed inset-0 bg-slate-900/50 z-40 lg:hidden" onclick="toggleAdminSidebar()"></div>
     <!-- ═══ SIDEBAR ═══ -->
     <nav class="sidebar">
         <div class="flex items-center gap-3 px-5 py-5 border-b border-white/10">
@@ -176,10 +185,13 @@
     <!-- ═══ MAIN CONTENT ═══ -->
     <div class="main-area">
         <!-- Top Bar -->
-        <header class="sticky top-0 z-40 bg-white/80 backdrop-blur-md border-b border-slate-200 px-8 py-4 flex items-center justify-between">
+        <header class="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-slate-200 px-4 lg:px-8 py-4 flex items-center justify-between gap-2">
             <div class="flex items-center gap-3">
+                <button onclick="toggleAdminSidebar()" class="lg:hidden p-2 rounded-lg border border-slate-200 text-navy-900 hover:bg-slate-50" aria-label="Toggle Menu">
+                    <i class="fa-solid fa-bars"></i>
+                </button>
                 <i class="fa-solid fa-satellite-dish text-navy-600 text-lg"></i>
-                <h2 class="text-lg font-bold text-navy-900">Supervisor Telemetry Dashboard</h2>
+                <h2 class="text-base lg:text-lg font-bold text-navy-900">Supervisor Telemetry Dashboard</h2>
                 <span id="connectionStatus" class="flex items-center gap-1.5 ml-3 text-xs font-medium text-slate-500">
                     <span class="status-dot offline" id="statusDot"></span>
                     <span id="statusText">Connecting…</span>
@@ -583,6 +595,17 @@
         const tbody = document.getElementById('interventionTableBody');
         tbody.innerHTML = interventions.map((v, i) => {
             const dateStr = v.assessed_on ? new Date(v.assessed_on).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : 'N/A';
+            const isAssigned = (v.intervention_status || '').toLowerCase() === 'assigned';
+            const safeName = String(v.name || '').replace(/'/g, "\\'");
+            const safeDomain = String(v.competency_domain || '').replace(/'/g, "\\'");
+            const oid = v.officer_id || v.id;
+            const actionCell = isAssigned
+                ? `<span class="badge badge-proficient"><i class="fa-solid fa-circle-check text-[10px]"></i> Assigned</span>`
+                : `<button class="text-xs font-semibold text-blue-700 hover:text-blue-900 bg-blue-50 hover:bg-blue-100 px-3 py-1.5 rounded-lg transition-colors"
+                           onclick="assignIntervention(${oid}, '${safeDomain}', '${safeName}', this)">
+                       <i class="fa-solid fa-paper-plane text-[10px] mr-1"></i>Assign Course
+                   </button>`;
+
             return `
                 <tr>
                     <td class="text-slate-400 text-xs font-mono">${i + 1}</td>
@@ -593,36 +616,58 @@
                     <td><span class="badge badge-deficit font-bold">${v.score_pct}%</span></td>
                     <td class="text-slate-500 text-sm">${dateStr}</td>
                     <td><span class="badge badge-deficit"><i class="fa-solid fa-circle-xmark text-[10px]"></i> DEFICIT</span></td>
-                    <td>
-                        <button class="text-xs font-semibold text-blue-600 hover:text-blue-800 bg-blue-50 hover:bg-blue-100 px-3 py-1.5 rounded-lg transition-colors"
-                                onclick="alert('Intervention queued for ${v.name} in ${v.competency_domain}')">
-                            <i class="fa-solid fa-paper-plane text-[10px] mr-1"></i>Assign Course
-                        </button>
-                    </td>
+                    <td>${actionCell}</td>
                 </tr>
             `;
         }).join('');
     }
 
-    // ─── SESSION HELPERS ──────────────────────────────────────────────
-    function getUserSession() {
-        try { return JSON.parse(sessionStorage.getItem('pragya_user') || localStorage.getItem('user_session') || '{}'); }
-        catch { return {}; }
+    function showAdminToast(message, isError = false) {
+        const el = document.getElementById('adminToast');
+        if (!el) return;
+        el.textContent = message;
+        el.className = `fixed bottom-6 right-6 z-50 px-4 py-3 rounded-xl shadow-lg text-sm font-semibold border ${
+            isError ? 'bg-red-50 text-red-700 border-red-200' : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+        }`;
+        setTimeout(() => el.classList.add('hidden'), 3500);
     }
-    function signOut() {
-        sessionStorage.clear();
-        localStorage.clear();
-        window.location.replace('login.html');
+
+    async function assignIntervention(officerId, domain, officerName, btnEl) {
+        const origHtml = btnEl.innerHTML;
+        btnEl.disabled = true;
+        btnEl.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i>Assigning...';
+
+        try {
+            const res = await fetch(`${BACKEND_URL}/api/telemetry/assign_intervention`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ officer_id: Number(officerId), competency_domain: domain }),
+                signal: AbortSignal.timeout(8000)
+            });
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            const data = await res.json();
+            btnEl.outerHTML = `<span class="badge badge-proficient"><i class="fa-solid fa-circle-check text-[10px]"></i> Assigned</span>`;
+            showAdminToast(data.message || `Assigned remediation track for ${officerName} in ${domain}.`);
+        } catch (err) {
+            console.warn('Assign intervention failed:', err.message);
+            btnEl.disabled = false;
+            btnEl.innerHTML = origHtml;
+            showAdminToast(`Failed to persist assignment for ${officerName}.`, true);
+        }
     }
-    function clearSession() { signOut(); }
+
+    function toggleAdminSidebar() {
+        const sb = document.querySelector('.sidebar');
+        const bd = document.getElementById('sidebarBackdrop');
+        if (!sb) return;
+        const open = sb.classList.toggle('open');
+        if (bd) bd.classList.toggle('hidden', !open);
+    }
 
     // ─── SESSION GUARD & USER DISPLAY ─────────────────────────────────
     (function initSessionUI() {
         const user = getUserSession();
-        if (!user || !user.full_name) {
-            // No session — allow access but show defaults
-        }
-        if (user.full_name) {
+        if (user && user.full_name) {
             const nameEl = document.getElementById('topbarUserName');
             const desigEl = document.getElementById('topbarUserDesig');
             if (nameEl) nameEl.textContent = user.full_name;

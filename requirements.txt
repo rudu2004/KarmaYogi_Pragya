@@ -7,7 +7,7 @@ httpx
 requests
 python-dotenv
 groq
-google-generativeai
+google-genai
 scikit-learn
 openpyxl
 pandas

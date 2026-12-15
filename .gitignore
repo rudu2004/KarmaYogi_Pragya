@@ -1,16 +1,26 @@
-# Local virtual environment (Gigabytes in size)
+# Local virtual environments
 .venv/
 venv/
+backend/venv/
 ENV/
 
 # Local backups & agents
 KarmaYogi_Pragya_v1/
 karmayogi_Pragya_v2/
+Karmyogi_Pragya_v2/
 .agents/
 
-# Presentation decks and raw media
+# Presentation decks, patent drafts & raw media
 *.pptx
 *.ppt
+*.docx
+KarmaYogi Pragya_SIH26101_team id-136808.pdf
+cleaned_signature.png
+fig1_patent_workflow*.png
+generate_fig1.py
+image1.png
+image2.jpeg
+patent v3.png
 flow v1.png
 flow v2.png
 picture_46.png
@@ -20,14 +30,19 @@ updated_picture_46.png
 __pycache__/
 *.py[cod]
 *$py.class
-.env
 .DS_Store
 Thumbs.db
-
 ~$*
-backend/karmayogi.db*[Kk]arm[a]?yogi_[Pp]ragya_v*
 
-
-Karmyogi_Pragya_v2/
-backend/*.db
+# Environment secrets & local databases
+.env
+.env*
+backend/.env
+backend/.env*
 *.db
+*.sqlite
+*.sqlite3
+backend/*.db
+
+# Local AI context dump
+GEMINI_PROJECT_CONTEXT.md

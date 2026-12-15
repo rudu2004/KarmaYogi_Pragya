@@ -40,7 +40,11 @@ function getUserSession() {
         score: parseInt(localStorage.getItem('diagnostic_score') || '0'),
         level: localStorage.getItem('skill_level') || 'Beginner',
         pathway: JSON.parse(localStorage.getItem('active_course_pathway') || '[]'),
-        
+        username: (pragyaUser && pragyaUser.username) || localStorage.getItem('current_user_id') || 'ISS_104',
+        cadre: (pragyaUser && pragyaUser.cadre) || 'General Cadre',
+        department: (pragyaUser && pragyaUser.department) || topic || 'MoSPI',
+        designation: (pragyaUser && pragyaUser.designation) || 'Statistical Officer',
+
         // Backward compatibility for earlier views
         id: (pragyaUser && (pragyaUser.username || pragyaUser.id)) || localStorage.getItem('current_user_id') || 'ISS_104',
         fullName: name
@@ -122,3 +126,13 @@ function signOut() {
     // Also run after window load in case dynamic menus were rendered
     window.addEventListener('load', applySidebarRBAC);
 })();
+
+// Mobile sidebar drawer toggle shared across all pages
+window.toggleMobileSidebar = function () {
+    const sidebar = document.querySelector('.sidebar');
+    const backdrop = document.getElementById('sidebarBackdrop');
+    if (!sidebar) return;
+    const isOpen = sidebar.classList.toggle('open');
+    if (backdrop) backdrop.classList.toggle('show', isOpen);
+};
+ 

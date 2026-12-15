@@ -2,7 +2,7 @@ import sqlite3
 import json
 import os
 
-DB_FILE = "karmayogi.db"
+DB_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "karmayogi.db")
 
 def init_db():
     conn = sqlite3.connect(DB_FILE)

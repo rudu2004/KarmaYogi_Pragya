@@ -54,12 +54,13 @@
 </head>
 
 <body>
+    <div id="sidebarBackdrop" class="sidebar-backdrop" onclick="toggleMobileSidebar()"></div>
     <div class="app-container">
         <!-- Sidebar -->
         <nav class="sidebar">
             <div class="sidebar-header d-flex align-items-center gap-2 py-3 px-3">
-                <img src="./logo.png" alt="Karmayogi Pragya Logo" style="height: 38px; width: auto; object-fit: contain; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.2));">
-                <h4 class="mb-0 text-white fw-bold fs-5 tracking-wide">Karmayogi Pragya</h4>
+                <img src="./logo.png" alt="Karmayogi Pragya Logo" style="height: 36px; width: auto; object-fit: contain;">
+                <h4 class="mb-0 text-white fw-bold fs-5">Karmayogi Pragya</h4>
             </div>
             <div class="sidebar-nav">
                 <a href="dashboard.html" class="sidebar-link" data-i18n="nav_dashboard"><i
@@ -87,9 +88,14 @@
         <!-- Main Content -->
         <div class="main-content">
             <div class="topbar">
-                <button id="langToggleBtn" class="btn btn-outline-secondary btn-sm" onclick="toggleLanguage()">
-                    <i class="fa-solid fa-language me-1"></i> <span id="langText">हिन्दी / English</span>
+                <button class="mobile-nav-toggle" type="button" onclick="toggleMobileSidebar()" aria-label="Toggle Menu">
+                    <i class="fa-solid fa-bars"></i>
                 </button>
+                <div class="ms-auto">
+                    <button id="langToggleBtn" class="btn btn-outline-secondary btn-sm" onclick="toggleLanguage()">
+                        <i class="fa-solid fa-language me-1"></i> <span id="langText">हिन्दी / English</span>
+                    </button>
+                </div>
             </div>
 
             <div class="d-flex justify-content-between align-items-center mb-4 animate-fade-in">

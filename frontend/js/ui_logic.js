@@ -3,34 +3,24 @@
 
 const BACKEND = window.location.origin + '/api/v1';
 
-
-
-window.toggleLanguage = function() {
-    let current = localStorage.getItem('selected_language') || 'en';
-    let nextLang = current === 'en' ? 'hi' : 'en';
-    localStorage.setItem('selected_language', nextLang);
-    window.applyTranslations(nextLang);
-    
-    const toggleBtn = document.getElementById('langToggleBtn');
-    if (toggleBtn) {
-        toggleBtn.innerHTML = nextLang === 'hi' ? '<i class="fa-solid fa-language me-1"></i> English' : '<i class="fa-solid fa-language me-1"></i> हिन्दी';
-    }
-};
-
-window.applyTranslations = function(lang) {
-    const dict = GLOBAL_TRANSLATOR[lang];
-    if (!dict) return;
-    document.querySelectorAll('[data-i18n]').forEach(el => {
-        const key = el.getAttribute('data-i18n');
-        if (dict[key]) {
-            el.innerText = dict[key];
-        }
-    });
-};
-
 // ─── Shared: render quiz cards (used by both live and fallback) ───────────────
-function _buildQuizHTML(questions) {
+function _buildQuizHTML(questions, isFallbackMode = false) {
+    const lang = localStorage.getItem('selected_language') || 'en';
+    const isHi = lang === 'hi';
+    const letters = ['A', 'B', 'C', 'D', 'E'];
+
     let html = '<div id="questionsWrapper">';
+
+    if (isFallbackMode) {
+        html += `
+        <div class="alert alert-info border-0 shadow-sm d-flex align-items-center gap-3 mb-4 rounded-3" role="status">
+            <i class="fa-solid fa-bolt text-primary fs-5"></i>
+            <div>
+                <strong class="d-block">${isHi ? 'ऑफ़लाइन / फ़ास्ट-मोड मूल्यांकन लोड किया गया' : 'Offline / Fast-Mode Assessment Loaded'}</strong>
+                <span class="small text-muted">${isHi ? 'प्रतिक्रिया समय सीमा पार हो गई; कैलिब्रेटेड स्थानीय प्रश्न सेट तुरंत लोड किया गया।' : 'Live AI tier timed out — seamlessly loaded calibrated local diagnostic questions.'}</span>
+            </div>
+        </div>`;
+    }
 
     questions.forEach((q, index) => {
         const levelColor =
@@ -38,25 +28,29 @@ function _buildQuizHTML(questions) {
                 q.difficulty === 'Medium' ? 'warning' : 'danger';
 
         html += `
-        <div class="card card-karmayogi mb-4 shadow-sm animate-fade-in">
-            <div class="card-header bg-white border-bottom-0 pt-4 pb-0 d-flex justify-content-between align-items-center">
-                <h5 class="mb-0">Question ${index + 1}</h5>
-                <div>
-                    <span class="badge bg-${levelColor} me-2">${q.difficulty}</span>
+        <div class="card card-karmayogi mb-4 shadow-sm animate-fade-in quiz-question-card" data-qindex="${index}" tabindex="0">
+            <div class="card-header bg-transparent border-bottom-0 pt-3 pb-1 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <h5 class="mb-0 fw-bold">Question ${index + 1} <span class="text-muted fw-normal fs-6">/ ${questions.length}</span></h5>
+                <div class="d-flex gap-2 align-items-center">
+                    <span class="badge bg-${levelColor}">${q.difficulty}</span>
                     <span class="badge bg-secondary">${q.competency_tag}</span>
                 </div>
             </div>
             <div class="card-body">
-                <p class="fs-5">${q.question}</p>
-                <div class="options-container mt-3">`;
+                <p class="fs-5 fw-medium mb-3">${q.question}</p>
+                <div class="options-container mt-2">`;
 
         q.options.forEach((opt, optIndex) => {
+            const letter = letters[optIndex] || String(optIndex + 1);
+            const isUnsure = optIndex === 4 || /don't know|need guidance|मुझे नहीं पता/i.test(opt);
+            const extraCls = isUnsure ? ' option-unsure' : '';
             html += `
-                <div class="form-check mb-2 custom-radio-wrapper p-3 border rounded" style="cursor:pointer;">
+                <div class="form-check mb-2 custom-radio-wrapper${extraCls} p-3 border rounded" style="cursor:pointer;">
                     <input class="form-check-input" type="radio"
                            name="question_${index}" id="q${index}_opt${optIndex}"
                            value="${opt.replace(/"/g, '&quot;')}">
-                    <label class="form-check-label w-100 ms-2" for="q${index}_opt${optIndex}"
+                    <span class="option-letter-badge ms-2 me-2">${letter}</span>
+                    <label class="form-check-label w-100" for="q${index}_opt${optIndex}"
                            style="cursor:pointer;">${opt}</label>
                 </div>`;
         });
@@ -68,7 +62,8 @@ function _buildQuizHTML(questions) {
     });
 
     html += `
-        <div class="sticky-bottom bg-white p-3 border-top text-end mt-4 shadow-sm" style="z-index:10;">
+        <div class="sticky-bottom bg-white/95 backdrop-blur p-3 border-top rounded-3 d-flex justify-content-between align-items-center mt-4 shadow-sm" style="z-index:10;">
+            <span class="small text-muted" id="stickyAnsweredStatus">0 / ${questions.length} answered &middot; Press A-E or 1-5 on a focused card</span>
             <button class="btn btn-primary btn-lg" onclick="window.submitDiagnostic()">
                 <i class="fa-solid fa-paper-plane me-2"></i>Submit Diagnostic Assessment
             </button>
@@ -78,20 +73,56 @@ function _buildQuizHTML(questions) {
     return html;
 }
 
+function _updateDiagnosticProgress(totalQuestions) {
+    let answered = 0;
+    for (let i = 0; i < totalQuestions; i++) {
+        if (document.querySelector(`input[name="question_${i}"]:checked`)) answered++;
+    }
+    const pct = totalQuestions > 0 ? Math.round((answered / totalQuestions) * 100) : 0;
+    const bar = document.getElementById('quizProgressBar');
+    const txt = document.getElementById('quizProgressText');
+    const sticky = document.getElementById('stickyAnsweredStatus');
+    if (bar) {
+        bar.style.width = `${pct}%`;
+        bar.setAttribute('aria-valuenow', String(pct));
+    }
+    if (txt) txt.textContent = `${answered} / ${totalQuestions} Answered`;
+    if (sticky) sticky.textContent = `${answered} / ${totalQuestions} answered · Press A-E or 1-5 on a focused card`;
+}
+
 function _attachRadioListeners() {
+    const total = (window.currentQuizQuestions || []).length || 10;
     document.querySelectorAll('.custom-radio-wrapper').forEach(wrapper => {
         wrapper.addEventListener('click', function (e) {
-            if (e.target.tagName !== 'INPUT') {
-                this.querySelector('input[type="radio"]').checked = true;
-            }
             const radio = this.querySelector('input[type="radio"]');
+            if (e.target.tagName !== 'INPUT') {
+                radio.checked = true;
+            }
             const name = radio.getAttribute('name');
             document.querySelectorAll(`input[name="${name}"]`).forEach(inp => {
                 inp.closest('.custom-radio-wrapper').classList.remove('active-radio', 'bg-light', 'border-primary');
             });
             this.classList.add('active-radio');
+            _updateDiagnosticProgress(total);
         });
     });
+
+    // Keyboard shortcuts (1-5 or A-E) when a question card has focus
+    document.querySelectorAll('.quiz-question-card').forEach(card => {
+        card.addEventListener('keydown', function (e) {
+            const key = e.key.toLowerCase();
+            const map = { '1': 0, '2': 1, '3': 2, '4': 3, '5': 4, 'a': 0, 'b': 1, 'c': 2, 'd': 3, 'e': 4 };
+            if (key in map) {
+                const qIndex = this.dataset.qindex;
+                const optWrapper = this.querySelector(`#q${qIndex}_opt${map[key]}`)?.closest('.custom-radio-wrapper');
+                if (optWrapper) {
+                    e.preventDefault();
+                    optWrapper.click();
+                }
+            }
+        });
+    });
+    _updateDiagnosticProgress(total);
 }
 
 // ─── Phase 1: Diagnostic Quiz (assessment.html) ────────────────────────────────
@@ -166,12 +197,41 @@ window.renderDiagnosticQuiz = async function () {
     const topic = localStorage.getItem('user_topic') || 'Python Programming';
     const lang = localStorage.getItem('selected_language') || 'en';
 
+    const ctxTopicEl = document.getElementById('assessmentContextTopic');
+    if (ctxTopicEl) ctxTopicEl.textContent = topic;
+
     if (loadingState) loadingState.style.display = 'block';
     if (quizContainer) quizContainer.style.display = 'none';
 
+    // Animated 3-step loading stage ticker
+    let stageInterval = null;
+    const stages = [
+        { step: 1, label: '1. Mapping Domain Competencies...' },
+        { step: 2, label: '2. Calibrating Question Difficulty (3 Foundation · 4 Applied · 3 Architecture)...' },
+        { step: 3, label: '3. Finalizing Bilingual Assessment...' }
+    ];
+    let stageIdx = 0;
+    const setStageUI = (idx) => {
+        const s = stages[idx];
+        const stageText = document.getElementById('loadingStageText');
+        if (stageText && s) stageText.textContent = s.label;
+        for (let k = 1; k <= 3; k++) {
+            const pill = document.getElementById(`loadStep${k}`);
+            if (pill) {
+                pill.classList.toggle('active', k <= (idx + 1));
+            }
+        }
+    };
+    setStageUI(0);
+    stageInterval = setInterval(() => {
+        stageIdx = Math.min(stageIdx + 1, stages.length - 1);
+        setStageUI(stageIdx);
+    }, 2800);
+
     let questions = null;
+    let isFallbackMode = false;
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 45000); // 45-second timeout
+    const timeoutId = setTimeout(() => controller.abort(), 22000); // 22-second timeout aligned with 18s backend cap
 
     try {
         const resp = await fetch(`${BACKEND}/diagnostic?topic=${encodeURIComponent(topic)}&lang=${lang}`, {
@@ -190,27 +250,11 @@ window.renderDiagnosticQuiz = async function () {
         }
     } catch (err) {
         clearTimeout(timeoutId);
-        console.warn('[renderDiagnosticQuiz] Fetch failed — using fallback or error state:', err.message);
-
-        if (err.name === 'AbortError') {
-            if (loadingState) loadingState.style.display = 'none';
-            if (quizContainer) {
-                quizContainer.style.display = 'block';
-                quizContainer.innerHTML = `
-                    <div class="alert alert-danger shadow-sm border-0">
-                        <h4 class="alert-heading"><i class="fa-solid fa-triangle-exclamation me-2"></i> Connection Timeout</h4>
-                        <p>The server took too long to respond while generating your quiz.</p>
-                        <hr>
-                        <button class="btn btn-danger" onclick="window.renderDiagnosticQuiz()">
-                            <i class="fa-solid fa-rotate-right me-1"></i> Retry
-                        </button>
-                    </div>
-                `;
-            }
-            return;
-        }
-
+        console.warn('[renderDiagnosticQuiz] Live fetch timed out or failed — seamlessly engaging local fallback:', err.message);
+        isFallbackMode = true;
         questions = _getFallbackQuestions(topic);
+    } finally {
+        if (stageInterval) clearInterval(stageInterval);
     }
 
     window.currentQuizQuestions = questions;
@@ -218,8 +262,8 @@ window.renderDiagnosticQuiz = async function () {
     if (loadingState) loadingState.style.display = 'none';
     if (quizContainer) quizContainer.style.display = 'block';
 
-        quizContainer.innerHTML = _buildQuizHTML(questions);
-        _attachRadioListeners();
+    quizContainer.innerHTML = _buildQuizHTML(questions, isFallbackMode);
+    _attachRadioListeners();
     } finally {
         window._isFetchingQuiz = false;
     }
@@ -288,7 +332,8 @@ window.submitDiagnostic = async function () {
         didOpen: () => Swal.showLoading()
     });
 
-    // Fetch AI-generated pathway from backend
+    // Fetch AI-generated pathway from backend & sync real officer telemetry
+    const sessionUser = (typeof getUserSession === 'function') ? getUserSession() : {};
     let pathway = _defaultPathway(topic);
     try {
         const resp = await fetch(`${BACKEND}/submit_diagnostic`, {
@@ -300,12 +345,15 @@ window.submitDiagnostic = async function () {
                 weak_tags: weaknesses,
                 score: percentage,
                 lang: currentLang,
+                officer_name: sessionUser.fullName || sessionUser.name || 'Learner',
+                officer_id: sessionUser.id || null,
+                department: sessionUser.department || topic,
                 answers: questions.map((q, i) => ({
                     id: q.id,
                     selected: (document.querySelector(`input[name="question_${i}"]:checked`) || {}).value || ''
                 }))
             }),
-            signal: AbortSignal.timeout(3500)
+            signal: AbortSignal.timeout(20000)
         });
         if (resp.ok) {
             const data = await resp.json();
@@ -546,7 +594,14 @@ window.applyLanguage = function (lang) {
     const t = GLOBAL_TRANSLATOR[lang] || GLOBAL_TRANSLATOR.en;
     document.querySelectorAll('[data-i18n]').forEach(el => {
         const key = el.getAttribute('data-i18n');
-        if (t[key]) el.innerHTML = el.innerHTML.replace(el.textContent, t[key]);
+        if (!t[key]) return;
+        const icon = el.querySelector('i');
+        if (icon) {
+            const iconHtml = icon.outerHTML;
+            el.innerHTML = `${iconHtml} ${t[key]}`;
+        } else {
+            el.textContent = t[key];
+        }
     });
 
     const langText = document.getElementById('langText');
@@ -558,6 +613,8 @@ window.applyLanguage = function (lang) {
         window.renderRadarChart('competencyListContainer');
     }
 };
+
+window.applyTranslations = window.applyLanguage;
 
 window.toggleLanguage = function () {
     const current = localStorage.getItem('selected_language') || 'en';
@@ -1195,20 +1252,36 @@ window.sendPragyaQuery = async function() {
 window.renderSkillGaps = function() {
     const container = document.getElementById('skillBarsContainer');
     if (!container) return;
-    const gaps = JSON.parse(localStorage.getItem('diagnostic_weaknesses') || '[]');
-    if (gaps.length === 0) {
-        container.innerHTML = '<div class="alert alert-success">No critical gaps detected. You are highly proficient!</div>';
-        return;
+
+    let compMap = {};
+    try {
+        compMap = JSON.parse(sessionStorage.getItem('kp_competency') || localStorage.getItem('kp_competency') || localStorage.getItem('diagnostic_competencies') || '{}');
+    } catch (e) {
+        compMap = {};
     }
-    
-    // Simulate some realistic gap percentages between 30% and 70%
-    const generateGapHtml = (gapText, index) => {
-        const percent = Math.floor(Math.random() * 40) + 30; 
-        const barColor = percent < 40 ? 'bg-danger' : 'bg-warning';
+
+    const entries = Object.entries(compMap).map(([tag, val]) => {
+        const total = val && val.total ? Number(val.total) : 0;
+        const correct = val && val.correct ? Number(val.correct) : 0;
+        const percent = total > 0 ? Math.round((correct / total) * 100) : Math.round(Number(val?.score || 0));
+        return { tag, percent };
+    });
+
+    if (entries.length === 0) {
+        const gaps = JSON.parse(localStorage.getItem('diagnostic_weaknesses') || '[]');
+        if (gaps.length === 0) {
+            container.innerHTML = '<div class="alert alert-success">No critical gaps detected. You are highly proficient!</div>';
+            return;
+        }
+        gaps.forEach(g => entries.push({ tag: g, percent: 0 }));
+    }
+
+    container.innerHTML = entries.map(({ tag, percent }) => {
+        const barColor = percent < 40 ? 'bg-danger' : (percent < 80 ? 'bg-warning' : 'bg-success');
         return `
             <div class="mb-3">
                 <div class="d-flex justify-content-between">
-                    <span class="fw-semibold text-dark">${gapText}</span>
+                    <span class="fw-semibold text-dark">${tag}</span>
                     <span class="text-muted small">${percent}% Mastery</span>
                 </div>
                 <div class="progress mt-1" style="height: 10px;">
@@ -1216,20 +1289,14 @@ window.renderSkillGaps = function() {
                 </div>
             </div>
         `;
-    };
-    
-    container.innerHTML = gaps.map((g, i) => generateGapHtml(g, i)).join('');
+    }).join('');
 };
 
 // ─── Auto-init ────────────────────────────────────────────────────────────────
 document.addEventListener('DOMContentLoaded', () => {
     // Apply current language translations
     const lang = localStorage.getItem('selected_language') || 'en';
-    window.applyTranslations(lang);
-    const toggleBtn = document.getElementById('langToggleBtn');
-    if (toggleBtn) {
-        toggleBtn.innerHTML = lang === 'hi' ? '<i class="fa-solid fa-language me-1"></i> English' : '<i class="fa-solid fa-language me-1"></i> हिन्दी';
-    }
+    window.applyLanguage(lang);
 
     if (window.location.pathname.includes('assessment.html')) {
         window.renderDiagnosticQuiz();

@@ -5,7 +5,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <script>
-        (function() {
+        (function () {
             var rawUser = sessionStorage.getItem('pragya_user') || localStorage.getItem('pragya_user') || localStorage.getItem('currentUser');
             if (!rawUser) { window.location.replace('login.html'); return; }
             try {
@@ -21,7 +21,7 @@
                     localStorage.setItem('currentUser', JSON.stringify(user));
                 }
                 if (user.role === 'supervisor' || user.role === 'admin') { window.location.replace('admin.html'); return; }
-            } catch(e) { window.location.replace('login.html'); }
+            } catch (e) { window.location.replace('login.html'); }
         })();
     </script>
     <title>Karmayogi Pragya - Quiz Generator</title>
@@ -35,12 +35,13 @@
 </head>
 
 <body>
+    <div id="sidebarBackdrop" class="sidebar-backdrop" onclick="toggleMobileSidebar()"></div>
     <div class="app-container">
         <!-- Sidebar -->
         <nav class="sidebar">
             <div class="sidebar-header d-flex align-items-center gap-2 py-3 px-3">
-                <img src="./logo.png" alt="Karmayogi Pragya Logo" style="height: 38px; width: auto; object-fit: contain; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.2));">
-                <h4 class="mb-0 text-white fw-bold fs-5 tracking-wide">Karmayogi Pragya</h4>
+                <img src="./logo.png" alt="Karmayogi Pragya Logo" style="height: 36px; width: auto; object-fit: contain;">
+                <h4 class="mb-0 text-white fw-bold fs-5">Karmayogi Pragya</h4>
             </div>
             <div class="sidebar-nav">
                 <a href="dashboard.html" class="sidebar-link" data-i18n="nav_dashboard"><i
@@ -68,9 +69,14 @@
         <!-- Main Content -->
         <div class="main-content">
             <div class="topbar">
-                <button id="langToggleBtn" class="btn btn-outline-secondary btn-sm" onclick="toggleLanguage()">
-                    <i class="fa-solid fa-language me-1"></i> <span id="langText">हिन्दी / English</span>
+                <button class="mobile-nav-toggle" type="button" onclick="toggleMobileSidebar()" aria-label="Toggle Menu">
+                    <i class="fa-solid fa-bars"></i>
                 </button>
+                <div class="ms-auto">
+                    <button id="langToggleBtn" class="btn btn-outline-secondary btn-sm" onclick="toggleLanguage()">
+                        <i class="fa-solid fa-language me-1"></i> <span id="langText">हिन्दी / English</span>
+                    </button>
+                </div>
             </div>
 
             <div class="d-flex justify-content-between align-items-center mb-4 animate-fade-in">
@@ -113,14 +119,17 @@
                 <div class="col-md-12">
                     <ul class="nav nav-tabs mb-3" id="knowledgeTabs" role="tablist">
                         <li class="nav-item" role="presentation">
-                            <button class="nav-link active fw-bold" id="notes-tab" onclick="switchKnowledgeTab('notes')" type="button" role="tab">
+                            <button class="nav-link active fw-bold" id="notes-tab" onclick="switchKnowledgeTab('notes')"
+                                type="button" role="tab">
                                 <i class="fa-solid fa-book-open me-2"></i>AI Executive Summary & Notes
                             </button>
                         </li>
                         <li class="nav-item" role="presentation">
-                            <button class="nav-link fw-bold" id="quiz-tab" onclick="switchKnowledgeTab('quiz')" type="button" role="tab">
+                            <button class="nav-link fw-bold" id="quiz-tab" onclick="switchKnowledgeTab('quiz')"
+                                type="button" role="tab">
                                 <i class="fa-solid fa-clipboard-question me-2"></i>Document Practice Quiz
-                                <span id="quizBadge" class="badge bg-success ms-1 d-none"><i class="fa-solid fa-check me-1"></i>Ready</span>
+                                <span id="quizBadge" class="badge bg-success ms-1 d-none"><i
+                                        class="fa-solid fa-check me-1"></i>Ready</span>
                             </button>
                         </li>
                     </ul>
@@ -129,13 +138,19 @@
                             role="tabpanel" style="display: block;">
                             <div id="studyNotesContainer"></div>
                         </div>
-                        <div class="tab-pane fade p-4 bg-white border rounded shadow-sm" id="quiz-pane" role="tabpanel" style="display: none;">
-                            <div class="d-flex justify-content-between align-items-center mb-4 pb-3 border-bottom flex-wrap gap-2">
+                        <div class="tab-pane fade p-4 bg-white border rounded shadow-sm" id="quiz-pane" role="tabpanel"
+                            style="display: none;">
+                            <div
+                                class="d-flex justify-content-between align-items-center mb-4 pb-3 border-bottom flex-wrap gap-2">
                                 <div>
-                                    <h4 class="fw-bold mb-1 text-navy"><i class="fa-solid fa-circle-question text-primary me-2"></i>Document Practice Assessment</h4>
-                                    <p class="text-muted small mb-0">10 calibrated questions synthesized directly from your uploaded document.</p>
+                                    <h4 class="fw-bold mb-1 text-navy"><i
+                                            class="fa-solid fa-circle-question text-primary me-2"></i>Document Practice
+                                        Assessment</h4>
+                                    <p class="text-muted small mb-0">10 calibrated questions synthesized directly from
+                                        your uploaded document.</p>
                                 </div>
-                                <button class="btn btn-primary btn-sm px-3" onclick="generateDocumentQuiz(true)" id="btnRegenQuiz">
+                                <button class="btn btn-primary btn-sm px-3" onclick="generateDocumentQuiz(true)"
+                                    id="btnRegenQuiz">
                                     <i class="fa-solid fa-wand-magic-sparkles me-1"></i> Regenerate Assessment
                                 </button>
                             </div>
@@ -143,7 +158,8 @@
                                 <div class="text-center p-5 text-muted">
                                     <i class="fa-solid fa-clipboard-question fa-3x text-primary mb-3"></i>
                                     <h5 class="fw-bold">Practice Assessment Not Started</h5>
-                                    <p class="small text-muted mb-3">Click below to generate an interactive 10-question quiz based on your uploaded document.</p>
+                                    <p class="small text-muted mb-3">Click below to generate an interactive 10-question
+                                        quiz based on your uploaded document.</p>
                                     <button class="btn btn-primary px-4" onclick="generateDocumentQuiz(true)">
                                         <i class="fa-solid fa-wand-magic-sparkles me-1"></i> Generate Assessment Now
                                     </button>
@@ -213,7 +229,7 @@
         }
 
         // ─── 1. Bulletproof Tab Switching ──────────────────────────────────────────
-        window.switchKnowledgeTab = function(tab) {
+        window.switchKnowledgeTab = function (tab) {
             const notesTab = document.getElementById('notes-tab');
             const quizTab = document.getElementById('quiz-tab');
             const notesPane = document.getElementById('notes-pane');
@@ -277,7 +293,7 @@
 
                 // Step 2: Generate notes first and display them immediately
                 statusEl.innerHTML = '<span class="text-info"><i class="fa-solid fa-spinner fa-spin"></i> Synthesizing Executive Summary & Notes...</span>';
-                
+
                 let notesMaterial = null;
                 try {
                     const notesResp = await fetch(`${BACKEND}/study_material?course=${encodeURIComponent(courseTitle)}&lang=${userLang}`);
@@ -319,16 +335,16 @@
         }
 
         // ─── 3. Practice Quiz Generator (Identical to Study Module) ────────────────
-        window.generateDocumentQuiz = async function(forceRegenerate = false) {
+        window.generateDocumentQuiz = async function (forceRegenerate = false) {
             if (window._isGeneratingQuiz && !forceRegenerate) return;
 
             const container = document.getElementById('mcqContainer');
             const summary = document.getElementById('mcq_score_summary');
             if (summary) summary.classList.add('d-none');
 
-            const courseTitle = window._lastUploadedCourseTitle || 
-                                (document.getElementById('fileNameDisplay') ? document.getElementById('fileNameDisplay').textContent.replace(/\.pdf$/i, '') : '') || 
-                                'Machine Learning & Technical Curriculum';
+            const courseTitle = window._lastUploadedCourseTitle ||
+                (document.getElementById('fileNameDisplay') ? document.getElementById('fileNameDisplay').textContent.replace(/\.pdf$/i, '') : '') ||
+                'Machine Learning & Technical Curriculum';
             const userLang = (typeof getUserSession === 'function' && getUserSession().language) || localStorage.getItem('selected_language') || 'en';
 
             // If already generated and not forced, simply render
@@ -485,11 +501,11 @@
 
             const cleanSelected = (selected || '').trim().toLowerCase();
             const cleanCorrect = (correct || '').trim().toLowerCase();
-            
+
             // Flexible matching for answer verification
-            const isCorrect = (cleanSelected === cleanCorrect) || 
-                              cleanCorrect.includes(cleanSelected) || 
-                              cleanSelected.includes(cleanCorrect);
+            const isCorrect = (cleanSelected === cleanCorrect) ||
+                cleanCorrect.includes(cleanSelected) ||
+                cleanSelected.includes(cleanCorrect);
 
             if (isCorrect) window._mcqState.score += 1;
             window._mcqState.answered += 1;
@@ -500,7 +516,7 @@
                 const textSpan = el.querySelector('.opt-text');
                 const optText = (textSpan ? textSpan.innerText : el.innerText).trim().toLowerCase();
                 const matchesCorrect = (optText === cleanCorrect) || cleanCorrect.includes(optText) || optText.includes(cleanCorrect);
-                
+
                 if (matchesCorrect) {
                     el.classList.remove('bg-white');
                     el.classList.add('bg-success', 'text-white', 'border-success', 'fw-bold');
@@ -740,4 +756,4 @@
     </script>
 </body>
 
-</html>
+</html>

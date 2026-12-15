@@ -9,9 +9,9 @@
 
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
-    <!-- Inter Font -->
+    <!-- Plus Jakarta Sans + Noto Sans Devanagari Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Noto+Sans+Devanagari:wght@400;500;600;700&display=swap" rel="stylesheet">
     <!-- FontAwesome 6 -->
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" rel="stylesheet">
 
@@ -19,9 +19,9 @@
         tailwind.config = {
             theme: {
                 extend: {
-                    fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] },
+                    fontFamily: { sans: ['Plus Jakarta Sans', 'Noto Sans Devanagari', 'system-ui', 'sans-serif'] },
                     colors: {
-                        navy: { 50: '#f0f3f9', 100: '#d9e0f0', 200: '#b3c1e1', 400: '#6682c4', 600: '#2c4a8a', 800: '#1a2d54', 900: '#0f1b33' },
+                        navy: { 50: '#f0f4fa', 100: '#dbe4f3', 200: '#b7c9e7', 400: '#4f6eb5', 600: '#1e3a8a', 800: '#13233f', 900: '#0a1628' },
                     }
                 }
             }
@@ -29,17 +29,17 @@
     </script>
 
     <style>
-        * { font-family: 'Inter', system-ui, sans-serif; }
+        * { font-family: 'Plus Jakarta Sans', 'Noto Sans Devanagari', system-ui, sans-serif; }
         body {
-            background: linear-gradient(135deg, #f0f3f9 0%, #e8ecf4 50%, #dfe5ef 100%);
+            background: linear-gradient(135deg, #F6F8FC 0%, #EDF2FA 55%, #E4ECF7 100%);
             min-height: 100vh;
         }
 
         .login-card {
             background: #FFFFFF;
-            border: 1px solid #e2e8f0;
-            border-radius: 20px;
-            box-shadow: 0 20px 60px rgba(15, 27, 51, 0.08), 0 4px 12px rgba(15, 27, 51, 0.04);
+            border: 1px solid #E2E8F0;
+            border-radius: 18px;
+            box-shadow: 0 20px 50px rgba(10, 22, 40, 0.08), 0 4px 12px rgba(10, 22, 40, 0.04);
             max-width: 480px;
             width: 100%;
         }
@@ -105,7 +105,7 @@
         .submit-btn {
             width: 100%; padding: 12px; border: none; border-radius: 10px;
             font-size: 14px; font-weight: 700; cursor: pointer;
-            background: linear-gradient(135deg, #1a2d54 0%, #2c4a8a 100%);
+            background: linear-gradient(135deg, #1E3A8A 0%, #0A1628 100%);
             color: #fff; transition: transform 0.15s, box-shadow 0.2s;
         }
         .submit-btn:hover { transform: translateY(-1px); box-shadow: 0 6px 20px rgba(28, 45, 84, 0.25); }

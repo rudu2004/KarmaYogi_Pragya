@@ -1,4 +1,5 @@
 import os
+import re
 import sys
 import hashlib
 import uuid
@@ -27,10 +28,9 @@ from ai_engine import (
     generate_course_pathway,
     generate_study_assistant,
     generate_study_mcqs,
-    recommend_courses_pipeline,
+    ask_pragya_assistant,
+    _get_grounded_pragya_response,
 )
-from ml.skill_gap_ml import calculate_skill_similarity
-from ml.recommendation_engine import recommend_courses_for_gaps
 
 # ═══════════════════════════════════════════════════════════════════════════════
 # ─── Telemetry Ledger DB (pragya_ledger.db) ────────────────────────────────────
@@ -338,8 +338,13 @@ def get_telemetry_summary() -> Dict[str, Any]:
 
     # ─── Intervention Ledger: deficit records needing action ───────────────
     cur.execute("""
-        SELECT a.id, o.name, o.department, o.cadre,
-               a.competency_domain, a.score_pct, a.assessed_on, a.status
+        SELECT a.id, o.id as officer_id, o.name, o.department, o.cadre,
+               a.competency_domain, a.score_pct, a.assessed_on, a.status,
+               COALESCE((
+                   SELECT si.status FROM supervisory_interventions si
+                   WHERE si.officer_id = o.id AND si.competency_domain = a.competency_domain
+                   ORDER BY si.id DESC LIMIT 1
+               ), 'Pending') as intervention_status
         FROM assessment_log a
         JOIN officers o ON a.officer_id = o.id
         WHERE a.status = 'DEFICIT'
@@ -420,6 +425,15 @@ class SubmitDiagnosticRequest(BaseModel):
     answers: Optional[List[QuizAnswer]] = []
     score: Optional[int] = None
     lang: Optional[str] = "en"
+    officer_name: Optional[str] = None
+    officer_id: Optional[Any] = None
+    department: Optional[str] = None
+
+class AssignInterventionRequest(BaseModel):
+    officer_id: int
+    competency_domain: str
+    course_id: Optional[str] = None
+    intervention_type: Optional[str] = "iGOT Remediation Track"
 
 class StudyMCQRequest(BaseModel):
     course_title: Optional[str] = None
@@ -561,7 +575,13 @@ def get_current_user(token: str = ""):
 # ─── TELEMETRY API ROUTES ─────────────────────────────────────────────────────
 # ═══════════════════════════════════════════════════════════════════════════════
 
-@app.get("/api/health")
+@app.api_route("/health", methods=["GET", "HEAD"])
+def root_health_check():
+    """Ultra-lightweight liveness probe (<5ms) for Render & cron-job pings."""
+    return {"status": "ok"}
+
+
+@app.api_route("/api/health", methods=["GET", "HEAD"])
 def health_check():
     """System health check endpoint."""
     return {
@@ -620,6 +640,52 @@ def log_assessment(entry: AssessmentEntry):
         raise HTTPException(status_code=500, detail=str(e))
 
 
+@app.post("/api/telemetry/assign_intervention")
+def assign_intervention(req: AssignInterventionRequest):
+    """Persist supervisor remediation dispatch into supervisory_interventions & officer_courses."""
+    try:
+        conn = sqlite3.connect(LEDGER_DB)
+        cur = conn.cursor()
+
+        cur.execute("SELECT id, name FROM officers WHERE id = ?", (req.officer_id,))
+        officer = cur.fetchone()
+        if not officer:
+            conn.close()
+            raise HTTPException(status_code=404, detail="Officer not found")
+
+        course_id = req.course_id or f"igot_{re.sub(r'[^a-z0-9]+', '_', req.competency_domain.lower()).strip('_')}"
+
+        cur.execute(
+            """INSERT INTO supervisory_interventions
+               (officer_id, competency_domain, intervention_type, status)
+               VALUES (?, ?, ?, ?)""",
+            (req.officer_id, req.competency_domain, req.intervention_type or "iGOT Remediation Track", "Assigned")
+        )
+        intervention_id = cur.lastrowid
+
+        cur.execute(
+            """INSERT INTO officer_courses (officer_id, course_id, status, progress_pct)
+               VALUES (?, ?, ?, ?)""",
+            (req.officer_id, course_id, "Assigned", 0.0)
+        )
+
+        conn.commit()
+        conn.close()
+        return {
+            "success": True,
+            "intervention_id": intervention_id,
+            "officer_id": req.officer_id,
+            "competency_domain": req.competency_domain,
+            "course_id": course_id,
+            "status": "Assigned",
+            "message": f"Remediation track assigned for {officer[1]} in {req.competency_domain}"
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
 @app.get("/api/telemetry/officers")
 def list_officers():
     """List all enrolled officers with summary stats."""
@@ -670,23 +736,73 @@ def submit_diagnostic(payload: SubmitDiagnosticRequest):
             language=payload.lang or "en"
         )
 
-        # Save session to DB 
+        # Save session to karmayogi.db and sync aggregate telemetry to pragya_ledger.db
+        user_key = str(payload.officer_id or payload.officer_name or "user_123")
+        display_name = (payload.officer_name or "Learner").strip() or "Learner"
         try:
             conn = sqlite3.connect(DB_FILE)
             cursor = conn.cursor()
             cursor.execute(
-                "INSERT OR REPLACE INTO users (id, name, target_topic, current_level) VALUES (?, ?, ?, ?)",
-                ("user_123", "Learner", payload.topic, payload.skill_level or "Beginner")
+                "INSERT OR REPLACE INTO users (id, name, target_topic, language, current_level) VALUES (?, ?, ?, ?, ?)",
+                (user_key, display_name, payload.topic, payload.lang or "en", payload.skill_level or "Beginner")
             )
             for tag in (payload.weak_tags or []):
                 cursor.execute(
                     "INSERT INTO competency_scores (user_id, competency_tag, score) VALUES (?, ?, ?)",
-                    ("user_123", tag, 0.0)
+                    (user_key, tag, 0.0)
                 )
             conn.commit()
             conn.close()
         except Exception as db_err:
             print(f"Warning: DB record save error: {db_err}")
+
+        # Sync aggregate domain score to pragya_ledger.db so admin.html updates live
+        try:
+            l_conn = sqlite3.connect(LEDGER_DB)
+            l_cur = l_conn.cursor()
+            resolved_oid = None
+            if payload.officer_id is not None and str(payload.officer_id).isdigit():
+                l_cur.execute("SELECT id FROM officers WHERE id = ?", (int(payload.officer_id),))
+                row = l_cur.fetchone()
+                if row:
+                    resolved_oid = row[0]
+            if resolved_oid is None and payload.officer_name:
+                l_cur.execute("SELECT id FROM officers WHERE LOWER(name) = LOWER(?)", (display_name,))
+                row = l_cur.fetchone()
+                if row:
+                    resolved_oid = row[0]
+                else:
+                    l_cur.execute(
+                        "INSERT INTO officers (name, cadre, department, designation, posting_state) VALUES (?, ?, ?, ?, ?)",
+                        (display_name, "General Cadre", payload.department or "MoSPI", "Statistical Officer", "Delhi")
+                    )
+                    resolved_oid = l_cur.lastrowid
+
+            if resolved_oid is not None:
+                score_val = float(percentage)
+                ledger_status = "DEFICIT" if score_val < 40.0 else ("PROFICIENT" if score_val >= 80.0 else "ADEQUATE")
+                l_cur.execute("PRAGMA table_info(assessment_log)")
+                log_cols = {r[1] for r in l_cur.fetchall()}
+                target_oid = str(resolved_oid)
+                if "official_id" in log_cols and "officer_id" in log_cols:
+                    l_cur.execute(
+                        "INSERT INTO assessment_log (officer_id, official_id, competency_domain, score_pct, status) VALUES (?, ?, ?, ?, ?)",
+                        (target_oid, target_oid, payload.topic, score_val, ledger_status)
+                    )
+                elif "official_id" in log_cols:
+                    l_cur.execute(
+                        "INSERT INTO assessment_log (official_id, competency_domain, score_pct, status) VALUES (?, ?, ?, ?)",
+                        (target_oid, payload.topic, score_val, ledger_status)
+                    )
+                else:
+                    l_cur.execute(
+                        "INSERT INTO assessment_log (officer_id, competency_domain, score_pct, status) VALUES (?, ?, ?, ?)",
+                        (target_oid, payload.topic, score_val, ledger_status)
+                    )
+                l_conn.commit()
+            l_conn.close()
+        except Exception as ledger_err:
+            print(f"Warning: Telemetry ledger sync error: {ledger_err}")
 
         return {
             "score": percentage,
@@ -735,7 +851,6 @@ def generate_mcqs(req: StudyMCQRequest):
     extracted_text = req.pdf_text or req.text or req.document_text or ""
     language = req.language or req.lang or "en"
     try:
-        from ai_engine import generate_study_mcqs
         mcqs = generate_study_mcqs(title, extracted_text, language=language)
         if not isinstance(mcqs, list):
             mcqs = []
@@ -753,7 +868,6 @@ def generate_mcqs(req: StudyMCQRequest):
     except Exception as e:
         print(f"[generate_mcqs endpoint error] {e}")
         try:
-            from ai_engine import generate_study_mcqs
             fallback_mcqs = generate_study_mcqs(title, "", language=language)
             return {
                 "status": "fallback",
@@ -785,7 +899,6 @@ def generate_mcqs(req: StudyMCQRequest):
 def pragya_chat(req: PragyaQuery):
     """Pragya AI Real-Time Assistant chat endpoint."""
     try:
-        from ai_engine import ask_pragya_assistant
         res = ask_pragya_assistant(req.course_title, req.context_notes, req.query, language=req.language or "en")
         if isinstance(res, dict):
             ans = res.get("response") or res.get("reply") or ""
@@ -795,7 +908,6 @@ def pragya_chat(req: PragyaQuery):
     except Exception as e:
         print(f"[pragya_chat endpoint error] {e}")
         try:
-            from ai_engine import _get_grounded_pragya_response
             is_hi = (req.language == "hi") or bool(re.search(r'[\u0900-\u097F]', req.query))
             fallback = _get_grounded_pragya_response(req.course_title, req.context_notes, req.query, is_hi)
             return {"response": fallback, "reply": fallback}
@@ -844,8 +956,8 @@ def get_course(course_id: str, lang: str = "en", db: sqlite3.Connection = Depend
 @app.post("/api/v1/upload_document")
 @app.post("/upload_document")
 async def upload_document(file: UploadFile = File(...)):
-    """Parse uploaded PDF using pypdf, PyPDF2, pdfplumber with robust fallback."""
-    import io, re as _re
+    """Parse uploaded PDF using pypdf with clean UTF-8 byte decode fallback."""
+    import io
     text = ""
     filename = file.filename or "unknown.pdf"
     try:
@@ -859,12 +971,9 @@ async def upload_document(file: UploadFile = File(...)):
                 "extracted_text_preview": "",
             }
 
-        # ── Primary: pypdf / PyPDF2 ──
+        # ── Primary: pypdf extraction ──
         try:
-            try:
-                from pypdf import PdfReader
-            except ImportError:
-                from PyPDF2 import PdfReader
+            from pypdf import PdfReader
             reader = PdfReader(io.BytesIO(content))
             pages_text = []
             for page in reader.pages:
@@ -877,28 +986,13 @@ async def upload_document(file: UploadFile = File(...)):
             if pages_text:
                 text = "\n\n".join(pages_text)
         except Exception as e1:
-            print(f"[PDF] pypdf/PyPDF2 extraction failed: {e1}")
+            print(f"[PDF] pypdf extraction failed: {e1}")
 
-        # ── Secondary: pdfplumber fallback ──
-        if not text or len(text.strip()) < 30:
-            try:
-                import pdfplumber
-                with pdfplumber.open(io.BytesIO(content)) as pdf:
-                    plumber_pages = []
-                    for page in pdf.pages:
-                        extracted = page.extract_text()
-                        if extracted:
-                            plumber_pages.append(extracted.strip())
-                    if plumber_pages:
-                        text = "\n\n".join(plumber_pages)
-            except Exception as e_plumb:
-                pass
-
-        # ── Tertiary: decode readable text segments from raw bytes ──
+        # ── Fallback: decode readable text segments from raw bytes ──
         if not text or len(text.strip()) < 30:
             try:
                 decoded = content.decode("utf-8", errors="ignore")
-                readable = _re.findall(r'[\x20-\x7E\u0900-\u097F\n\r\t]{20,}', decoded)
+                readable = re.findall(r'[\x20-\x7E\u0900-\u097F\n\r\t]{20,}', decoded)
                 if readable:
                     text = "\n".join(readable)
             except Exception as e2:

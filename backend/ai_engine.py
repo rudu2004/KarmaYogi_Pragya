@@ -1,29 +1,33 @@
 import os
 import json
 import re
+import time
+import hashlib
 import requests
 import httpx
 import numpy as np
-import google.generativeai as genai
+from google import genai
+from google.genai import types
 from typing import List, Dict, Any
 
-# ─── Hugging Face Serverless Inference Client (Zero-RAM all-MiniLM-L6-v2) ────
-HF_API_URL = "https://api-inference.huggingface.co/models/sentence-transformers/all-MiniLM-L6-v2"
+# ─── Hugging Face Serverless Inference Router (Zero-RAM all-MiniLM-L6-v2) ───
+HF_API_URL = "https://router.huggingface.co/hf-inference/models/sentence-transformers/all-MiniLM-L6-v2"
 HF_TOKEN = os.getenv("HF_TOKEN", "")
 
 def fallback_lightweight_embedding(text: str) -> list:
-    """Lightweight deterministic 384-d pseudo-vector fallback using hash buckets to prevent crashes."""
+    """Deterministic 384-d pseudo-vector fallback using SHA-256 hash buckets (consistent across restarts)."""
     vec = [0.0] * 384
     for word in (text or "").lower().split():
-        idx = abs(hash(word)) % 384
+        digest = hashlib.sha256(word.encode("utf-8")).hexdigest()
+        idx = int(digest, 16) % 384
         vec[idx] += 1.0
     norm = np.linalg.norm(vec)
     return (np.array(vec) / (norm if norm > 0 else 1.0)).tolist()
 
 def get_embedding(text: str) -> list:
     """
-    Retrieves 384-dimensional dense vector embeddings via Hugging Face Serverless Inference API.
-    Includes automatic fallback to lightweight hash-bucket pseudo-embeddings if offline or token missing.
+    Retrieves 384-dimensional dense vector embeddings via Hugging Face Serverless Inference Router.
+    Includes automatic fallback to deterministic SHA-256 hash-bucket pseudo-embeddings if offline or token missing.
     """
     if not text or not text.strip():
         return [0.0] * 384
@@ -33,7 +37,7 @@ def get_embedding(text: str) -> list:
         headers["Authorization"] = f"Bearer {HF_TOKEN}"
 
     try:
-        with httpx.Client(timeout=10.0) as client:
+        with httpx.Client(timeout=5.0) as client:
             response = client.post(
                 HF_API_URL,
                 headers=headers,
@@ -107,69 +111,62 @@ def clean_json_response(raw: str) -> str:
     return text.strip()
 
 
-MODEL_NAME = "gemini-1.5-flash"
+MODEL_NAME = "gemini-2.5-flash"
 
 
-def get_gemini_client():
+def get_gemini_client(timeout: float = 6.0):
     api_key = os.environ.get("GEMINI_API_KEY")
     if not api_key:
         return None
-    genai.configure(api_key=api_key)
-    return genai
+    return genai.Client(
+        api_key=api_key,
+        http_options=types.HttpOptions(timeout=max(1000, int(timeout * 1000))),
+    )
 
 
-def _call_gemini_model(prompt: str, model_name: str = "gemini-1.5-flash", timeout: float = 25.0, temperature: float = 0.3, json_mode: bool = True) -> str:
-    """Central helper: call specified Gemini model with timeout, response cleaning, and automatic available model fallback."""
+def _call_gemini_model(
+    prompt: str,
+    model_name: str = "gemini-2.5-flash",
+    timeout: float = 6.0,
+    temperature: float = 0.3,
+    json_mode: bool = True,
+    candidate_models: List[str] = None,
+) -> str:
+    """Call specified Gemini model via google-genai SDK with strict ms timeout and response cleaning."""
     api_key = os.environ.get("GEMINI_API_KEY")
     if not api_key:
         raise ValueError("GEMINI_API_KEY not set.")
-    
-    genai.configure(api_key=api_key)
 
-    generation_config = {
-        "temperature": temperature,
-    }
-    if json_mode:
-        generation_config["response_mime_type"] = "application/json"
+    client = genai.Client(
+        api_key=api_key,
+        http_options=types.HttpOptions(timeout=max(1000, int(timeout * 1000))),
+    )
 
-    # Candidate sequence: attempt requested model first, then known operational models if 404
-    candidate_models = [model_name]
-    if "flash-lite" in model_name:
-        for m in ["gemini-2.0-flash-lite", "gemini-1.5-flash", "gemini-2.0-flash"]:
-            if m not in candidate_models:
-                candidate_models.append(m)
-    elif "flash" in model_name:
-        for m in ["gemini-2.0-flash", "gemini-1.5-flash"]:
-            if m not in candidate_models:
-                candidate_models.append(m)
-    else:
-        for m in ["gemini-1.5-flash", "gemini-2.0-flash"]:
-            if m not in candidate_models:
-                candidate_models.append(m)
-
+    models_to_try = candidate_models if candidate_models else [model_name]
     last_error = None
-    for curr_model in candidate_models:
+
+    for curr_model in models_to_try:
         try:
-            model = genai.GenerativeModel(
-                model_name=curr_model,
-                generation_config=generation_config
-            )
-            response = model.generate_content(
-                prompt,
-                request_options={"timeout": timeout}
+            config_kwargs = {"temperature": temperature}
+            if json_mode:
+                config_kwargs["response_mime_type"] = "application/json"
+            response = client.models.generate_content(
+                model=curr_model,
+                contents=prompt,
+                config=types.GenerateContentConfig(**config_kwargs),
             )
             raw = response.text.strip() if response and response.text else ""
             if raw:
-                if json_mode:
-                    raw = clean_json_response(raw)
-                return raw
+                return clean_json_response(raw) if json_mode else raw
         except Exception as e:
             last_error = e
-            # If response_mime_type causes a parameter error, retry without strict json mode
             if json_mode and "response_mime_type" in str(e).lower():
                 try:
-                    model_fallback = genai.GenerativeModel(model_name=curr_model, generation_config={"temperature": temperature})
-                    resp2 = model_fallback.generate_content(prompt, request_options={"timeout": timeout})
+                    resp2 = client.models.generate_content(
+                        model=curr_model,
+                        contents=prompt,
+                        config=types.GenerateContentConfig(temperature=temperature),
+                    )
                     raw2 = resp2.text.strip() if resp2 and resp2.text else ""
                     if raw2:
                         return clean_json_response(raw2)
@@ -177,35 +174,44 @@ def _call_gemini_model(prompt: str, model_name: str = "gemini-1.5-flash", timeou
                     last_error = e2
             continue
 
-    raise RuntimeError(f"All Gemini candidates failed for {model_name}: {last_error}")
+    raise RuntimeError(f"Gemini call failed for {model_name}: {last_error}")
 
 
 def _call_gemini(prompt: str, temperature: float = 0.3, json_mode: bool = True) -> str:
     """Convenience wrapper for primary Gemini model."""
-    return _call_gemini_model(prompt, model_name=MODEL_NAME, timeout=35.0, temperature=temperature, json_mode=json_mode)
+    return _call_gemini_model(
+        prompt,
+        model_name=MODEL_NAME,
+        timeout=6.0,
+        temperature=temperature,
+        json_mode=json_mode,
+        candidate_models=["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"],
+    )
 
 
-def _call_groq(prompt: str, model_name: str = "llama-3.3-70b-versatile", timeout: float = 25.0, temperature: float = 0.3, json_mode: bool = True) -> str:
-    """Tertiary Tier Fallback: Call Groq API via HTTP requests."""
+def _call_groq(
+    prompt: str,
+    model_name: str = "llama-3.3-70b-versatile",
+    timeout: float = 6.0,
+    temperature: float = 0.3,
+    json_mode: bool = True,
+    candidate_models: List[str] = None,
+) -> str:
+    """Call Groq API via HTTP requests with strict timeout."""
     api_key = os.environ.get("GROQ_API_KEY")
     if not api_key:
         raise ValueError("GROQ_API_KEY not set.")
-    
+
     url = "https://api.groq.com/openai/v1/chat/completions"
     headers = {
         "Authorization": f"Bearer {api_key}",
         "Content-Type": "application/json"
     }
 
-    # Sequence candidate models prioritizing requested model_name, then fallbacks
-    candidate_models = [model_name]
-    for m in ["llama-3.3-70b-versatile", "llama-3.1-8b-instant", "openai/gpt-oss-120b"]:
-        if m not in candidate_models:
-            candidate_models.append(m)
-
+    models_to_try = candidate_models if candidate_models else [model_name]
     last_error = None
 
-    for curr_model in candidate_models:
+    for curr_model in models_to_try:
         payload = {
             "model": curr_model,
             "messages": [
@@ -230,39 +236,31 @@ def _call_groq(prompt: str, model_name: str = "llama-3.3-70b-versatile", timeout
                 data = resp.json()
                 raw = data["choices"][0]["message"]["content"].strip()
                 if json_mode:
-                    raw = re.sub(r"^```json\s*", "", raw)
-                    raw = re.sub(r"^```\s*", "", raw)
-                    raw = re.sub(r"\s*```$", "", raw)
+                    raw = clean_json_response(raw)
                 return raw
             elif resp.status_code == 400 and json_mode and "json_validate_failed" in resp.text:
-                # Remove strict schema parameters if they cause HTTP 400 json_validate_failed
-                print(f"Groq ({curr_model}) 400 json_validate_failed. Retrying without strict json_object response_format...")
+                print(f"Groq ({curr_model}) 400 json_validate_failed. Retrying without strict json_object...")
                 payload_retry = dict(payload)
                 payload_retry.pop("response_format", None)
-                resp_retry = requests.post(url, headers=headers, json=payload_retry, timeout=timeout)
+                resp_retry = requests.post(url, headers=headers, json=payload_retry, timeout=max(2.0, timeout))
                 if resp_retry.ok:
                     data = resp_retry.json()
                     raw = data["choices"][0]["message"]["content"].strip()
-                    raw = re.sub(r"^```json\s*", "", raw)
-                    raw = re.sub(r"^```\s*", "", raw)
-                    raw = re.sub(r"\s*```$", "", raw)
-                    return raw
-                else:
-                    print(f"Groq ({curr_model}) retry HTTP {resp_retry.status_code}:", resp_retry.text)
-                    last_error = resp_retry.text
+                    return clean_json_response(raw)
+                last_error = resp_retry.text
             else:
-                print(f"Groq ({curr_model}) HTTP {resp.status_code}:", resp.text)
+                print(f"Groq ({curr_model}) HTTP {resp.status_code}:", resp.text[:200])
                 last_error = resp.text
         except Exception as e:
             print(f"Groq ({curr_model}) exception:", e)
             last_error = str(e)
 
-    raise RuntimeError(f"All Groq candidates failed: {last_error}")
+    raise RuntimeError(f"Groq candidates failed: {last_error}")
 
 
-def _call_hf_text_generation(prompt: str, timeout: float = 20.0) -> str:
-    """Tier 5: Hugging Face Serverless Inference API for text generation fallback."""
-    hf_text_url = "https://api-inference.huggingface.co/models/mistralai/Mistral-7B-Instruct-v0.3"
+def _call_hf_text_generation(prompt: str, timeout: float = 5.0) -> str:
+    """Tier 5: Hugging Face Inference Router API for text generation fallback."""
+    hf_text_url = "https://router.huggingface.co/hf-inference/models/mistralai/Mistral-7B-Instruct-v0.3"
     headers = {}
     if HF_TOKEN:
         headers["Authorization"] = f"Bearer {HF_TOKEN}"
@@ -345,64 +343,43 @@ def _local_fallback_engine(prompt: str, json_mode: bool = True) -> str:
 
 def _call_llm_with_fallback(prompt: str, temperature: float = 0.2, json_mode: bool = True) -> str:
     """
-    6-Tier Resilient AI Model Hierarchy:
-      T1: gemini-3.5-flash-lite  (Google AI Studio)
-      T2: gemini-3.6-flash       (Google AI Studio)
-      T3: llama-3.3-70b-versatile (Groq API)
-      T4: openai/gpt-oss-120b    (Groq API)
-      T5: Hugging Face Serverless Inference API
-      T6: Local Lightweight Engine (Regex/Templates)
+    6-Tier Resilient AI Model Hierarchy (total cloud budget strictly < 18s):
+      T1: gemini-2.5-flash-lite   (Google GenAI SDK, max 6s)
+      T2: gemini-2.5-flash / 2.0  (Google GenAI SDK, max 6s)
+      T3: llama-3.3-70b-versatile (Groq API, max 6s)
+      T4: llama-3.1-8b-instant    (Groq API, max 6s)
+      T5: Mistral-7B-Instruct     (Hugging Face Inference Router, max 5s)
+      T6: Local Lightweight Engine (Deterministic Templates, <5ms)
     """
+    deadline = time.monotonic() + 17.0  # Keep total cloud failover under 18s
 
-    # ── Tier 1: Gemini 3.5 Flash Lite ──
-    try:
-        raw = _call_gemini_model(prompt, model_name="gemini-3.5-flash-lite", timeout=25.0, temperature=temperature, json_mode=json_mode)
-        if raw and raw.strip():
-            print("[LLM] ✓ Tier 1 (gemini-3.5-flash-lite) succeeded.")
-            return raw
-    except Exception as e:
-        print(f"[LLM Fallback] Tier 1 (gemini-3.5-flash-lite) failed: {e}")
+    def _remaining(max_sec: float) -> float:
+        return min(max_sec, max(0.0, deadline - time.monotonic()))
 
-    # ── Tier 2: Gemini 3.6 Flash ──
-    try:
-        raw = _call_gemini_model(prompt, model_name="gemini-3.6-flash", timeout=30.0, temperature=temperature, json_mode=json_mode)
-        if raw and raw.strip():
-            print("[LLM] ✓ Tier 2 (gemini-3.6-flash) succeeded.")
-            return raw
-    except Exception as e:
-        print(f"[LLM Fallback] Tier 2 (gemini-3.6-flash) failed: {e}")
+    tiers = [
+        ("Tier 1 (gemini-2.5-flash-lite)", 6.0, lambda t: _call_gemini_model(prompt, model_name="gemini-2.5-flash-lite", timeout=t, temperature=temperature, json_mode=json_mode)),
+        ("Tier 2 (gemini-2.5-flash)", 6.0, lambda t: _call_gemini_model(prompt, model_name="gemini-2.5-flash", timeout=t, temperature=temperature, json_mode=json_mode)),
+        ("Tier 2b (gemini-2.0-flash)", 6.0, lambda t: _call_gemini_model(prompt, model_name="gemini-2.0-flash", timeout=t, temperature=temperature, json_mode=json_mode)),
+        ("Tier 3 (Groq llama-3.3-70b-versatile)", 6.0, lambda t: _call_groq(prompt, model_name="llama-3.3-70b-versatile", timeout=t, temperature=temperature, json_mode=json_mode)),
+        ("Tier 4 (Groq llama-3.1-8b-instant)", 6.0, lambda t: _call_groq(prompt, model_name="llama-3.1-8b-instant", timeout=t, temperature=temperature, json_mode=json_mode)),
+        ("Tier 5 (HuggingFace Router)", 5.0, lambda t: clean_json_response(_call_hf_text_generation(prompt, timeout=t)) if json_mode else _call_hf_text_generation(prompt, timeout=t)),
+    ]
 
-    # ── Tier 3: Groq — LLaMA 3.3 70B Versatile ──
-    try:
-        raw = _call_groq(prompt, model_name="llama-3.3-70b-versatile", timeout=25.0, temperature=temperature, json_mode=json_mode)
-        if raw and raw.strip():
-            print("[LLM] ✓ Tier 3 (llama-3.3-70b-versatile via Groq) succeeded.")
-            return raw
-    except Exception as e:
-        print(f"[LLM Fallback] Tier 3 (Groq llama-3.3-70b) failed: {e}")
-
-    # ── Tier 4: Groq — OpenAI GPT-OSS 120B ──
-    try:
-        raw = _call_groq(prompt, model_name="openai/gpt-oss-120b", timeout=30.0, temperature=temperature, json_mode=json_mode)
-        if raw and raw.strip():
-            print("[LLM] ✓ Tier 4 (openai/gpt-oss-120b via Groq) succeeded.")
-            return raw
-    except Exception as e:
-        print(f"[LLM Fallback] Tier 4 (Groq gpt-oss-120b) failed: {e}")
-
-    # ── Tier 5: Hugging Face Serverless Inference ──
-    try:
-        raw = _call_hf_text_generation(prompt, timeout=20.0)
-        if raw and raw.strip():
-            print("[LLM] ✓ Tier 5 (HuggingFace Inference) succeeded.")
-            if json_mode:
-                raw = clean_json_response(raw)
-            return raw
-    except Exception as e:
-        print(f"[LLM Fallback] Tier 5 (HF Inference) failed: {e}")
+    for label, tier_cap, runner in tiers:
+        budget = _remaining(tier_cap)
+        if budget < 1.2:
+            print(f"[LLM Fallback] Budget exhausted ({budget:.1f}s left); skipping remaining cloud tiers.")
+            break
+        try:
+            raw = runner(budget)
+            if raw and raw.strip():
+                print(f"[LLM] ✓ {label} succeeded.")
+                return raw
+        except Exception as e:
+            print(f"[LLM Fallback] {label} failed: {e}")
 
     # ── Tier 6: Local Lightweight Engine (never crashes) ──
-    print("[LLM Fallback] All cloud tiers exhausted. Engaging Tier 6 local fallback engine.")
+    print("[LLM Fallback] Engaging Tier 6 local fallback engine.")
     return _local_fallback_engine(prompt, json_mode=json_mode)
 # ─── 1. Adaptive Diagnostic Quiz ─────────────────────────────────────────────
 

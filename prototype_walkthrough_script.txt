@@ -1,0 +1,121 @@
+================================================================================
+SIH PROTOTYPE DEMONSTRATION VIDEO SCRIPT (~4 MINUTES)
+PROJECT: KARMAYOGI PRAGYA (AI-ENABLED SKILL INTELLIGENCE & LEARNING PLATFORM)
+PROBLEM STATEMENT: AI-Enabled Competency Gap Identification, iGOT Karmayogi 
+Personalized Training, and Automated Quiz/MCQ Generation from Learning Materials 
+for India's Official Statistical System (MoSPI / NSSTA)
+================================================================================
+
+[DURATION TARGET: ~4 MINUTES | WORD COUNT: ~580 WORDS | PACING: 140 WPM]
+
+---
+
+[0:00 - 0:25] | SCENE 1: INTRODUCTION & OFFICER ONBOARDING
+[ON SCREEN: Browser shows the Login / Onboarding Portal (index.html / login.html). 
+Clean Government of India / Mission Karmayogi branding with Officer Profile selection.]
+
+(SPEAKER - Clear, confident, energetic tone):
+"Ok, now let's move to the prototype. 
+
+Here we have **Karmayogi Pragya**, our AI-powered Skill Intelligence Platform built specifically for India's Official Statistical System under MoSPI. 
+
+When a statistical official logs in—such as a Senior Statistical Officer (SSO)—the system immediately captures their departmental profile, current cadre, experience level, and preferred language, supporting both English and authentic Hindi."
+
+
+---
+
+[0:25 - 1:00] | SCENE 2: ADAPTIVE AI DIAGNOSTIC ASSESSMENT
+[ON SCREEN: Click to enter Diagnostic Quiz (assessment.html). Show questions with 
+competency badges like 'Sampling Theory', 'National Accounts', 'Python for Statistics'.]
+
+(SPEAKER):
+"To establish an empirical baseline, the officer undertakes our **Adaptive Diagnostic Assessment**. 
+
+Our backend AI engine dynamically generates 10 calibrated questions structured across Easy, Medium, and Hard tiers. Notice that every question is tagged to a specific micro-competency—from National Accounts and Survey Design to Python and Data Quality Frameworks. 
+
+Crucially, we include a 5th option: *'Need guidance'*, allowing officials to honestly indicate areas where they lack confidence without guessing, preventing false competency attribution."
+
+
+---
+
+[1:00 - 1:40] | SCENE 3: AUTOMATED SKILL-GAP ANALYSIS & RADAR PROFILING
+[ON SCREEN: Submit assessment. Smooth transition to Skill Gap Analysis (skill-gap.html). 
+Interactive Radar Chart and Bar Breakdown render in real-time.]
+
+(SPEAKER):
+"Upon submission, our analytics engine performs an instant **Multi-Domain Skill-Gap Analysis**. 
+
+Here on the interactive Radar Chart, the officer's performance is mapped across four vital pillars:
+1. Core Statistical Competencies,
+2. Modern Technical Tools like Python, R, and SQL,
+3. Digital Governance & Data Privacy, and
+4. Behavioral Leadership.
+
+Identified micro-deficits—such as Machine Learning or Sampling Bias—are highlighted in red. The officer can even download an official, tamper-evident **Competency Audit Certificate** for departmental records."
+
+
+---
+
+[1:40 - 2:25] | SCENE 4: PERSONALIZED iGOT KARMAYOGI PATHWAY RECOMMENDATION
+[ON SCREEN: Navigate to Officer Dashboard (dashboard.html). Show the 3-tier 
+learning pathway with iGOT course badges, durations, and 'Enroll on iGOT' buttons.]
+
+(SPEAKER):
+"Now, bridging the gap: Pragya's AI recommendation engine connects directly with the **iGOT Karmayogi ecosystem** and NSSTA TPAC guidelines. 
+
+Instead of an overwhelming list of generic courses, the officer receives a customized **3-Tier Learning Pathway**:
+- **Tier 1 Foundation** to eliminate critical gaps,
+- **Tier 2 Applied Problem Solving**, and
+- **Tier 3 Advanced Specialization**.
+
+With a single click on *'Enroll on iGOT'*, officials are guided straight to the official government portal to begin accredited training."
+
+
+---
+
+[2:25 - 3:05] | SCENE 5: STUDY MODULE & AI VOICE COPILOT
+[ON SCREEN: Click into Study Module (study.html). Show comprehensive AI study notes, 
+Audio Toolbar playing Voice Tutor with soundwave, and opening the Pragya AI Chat Drawer.]
+
+(SPEAKER):
+"For continuous capacity building, the **Study Module** synthesizes in-depth theoretical notes and standard operating procedures tailored for statistical governance. 
+
+Learners can engage our built-in **AI Voice Tutor** with multi-speed audio playback for hands-free study, and consult our context-aware **Pragya AI Copilot** drawer to ask real-time questions about complex statistical formulas and policies."
+
+
+---
+
+[3:05 - 3:45] | SCENE 6: DOCUMENT INTELLIGENCE & QUIZ GENERATOR (CORE PS HIGHLIGHT)
+[ON SCREEN: Navigate to Knowledge Hub (knowledge-hub.html). Drag and drop a PDF manual 
+e.g. 'Machine Learning Tutorial.pdf'. Click 'Analyze & Generate Material'. 
+Show instant summary notes. Then click 'Document Practice Quiz' tab.]
+
+(SPEAKER):
+"A core breakthrough of our platform is the **Document Intelligence & Knowledge Hub**. 
+
+Trainers or officers can drag and drop any official manual, circular, or training PDF. Our multi-engine pipeline parses the document and instantly generates an Executive Summary.
+
+Next, clicking **'Document Practice Quiz'** activates our 6-tier LLM cascade. Within seconds, it synthesizes a 10-question interactive MCQ assessment directly from the uploaded file! 
+
+Options provide instant visual feedback—green for correct answers and red for incorrect ones—complete with detailed concept explanations and celebratory scoring."
+
+
+---
+
+[3:45 - 4:10] | SCENE 7: ADMINISTRATOR WORKFORCE INTELLIGENCE & CONCLUSION
+[ON SCREEN: Switch to Admin Hub (admin.html). Show organizational heatmaps, 
+departmental readiness index (82%), and roster interventions.]
+
+(SPEAKER):
+"Finally, for leadership, the **Workforce Intelligence Hub** provides MoSPI administrators with real-time organizational analytics—monitoring competency distributions, regional readiness, and predictive upskilling needs across thousands of officials.
+
+Secure, cloud-ready, and fully integrated with iGOT Karmayogi, **Karmayogi Pragya** empowers India’s statistical machinery to become truly future-ready. 
+
+Thank you!"
+
+================================================================================
+RECORDING & PRESENTATION TIPS:
+1. Ensure your browser is maximized at 1080p (1920x1080) for sharp text rendering.
+2. Pre-upload the sample PDF in Knowledge Hub once before recording so the browser caches the notes if network is slow.
+3. Keep mouse cursor movements smooth and deliberate when highlighting charts and tabs.
+================================================================================
