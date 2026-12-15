@@ -438,11 +438,12 @@ class AssignInterventionRequest(BaseModel):
 class StudyMCQRequest(BaseModel):
     course_title: Optional[str] = None
     topic: Optional[str] = None
+    query: Optional[str] = ""
     pdf_text: Optional[str] = None
     text: Optional[str] = None
     document_text: Optional[str] = None
-    language: Optional[str] = "en"
-    lang: Optional[str] = "en"
+    language: Optional[str] = None
+    lang: Optional[str] = None
 
 class PragyaQuery(BaseModel):
     course_title: str
@@ -831,6 +832,26 @@ def get_study_material(course_title: Optional[str] = None, course: Optional[str]
     target_title = course_title or course or "General Subject"
     try:
         material = generate_study_assistant(target_title, query, language=lang)
+        return material
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/api/v1/study_material")
+@app.post("/study_material")
+def post_study_material(req: StudyMCQRequest):
+    """Generate executive summary & notes grounded in uploaded document text."""
+    target_title = req.course_title or req.topic or "General Subject"
+    extracted_text = (req.pdf_text or req.text or req.document_text or "")[:6000]
+    query_text = req.query or req.topic or ""
+    language = req.language or req.lang or "en"
+    try:
+        material = generate_study_assistant(
+            target_title,
+            query=query_text,
+            language=language,
+            context_text=extracted_text,
+        )
         return material
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))

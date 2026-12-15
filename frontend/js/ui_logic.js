@@ -754,30 +754,67 @@ window.initStudyPage = async function () {
 
 };
 
-function _formatNotes(material) {
-    const notesHtml = (material.notes || '')
-        .replace(/^## (.+)$/gm, '<h5 class="fw-bold mt-4">$1</h5>')
-        .replace(/^### (.+)$/gm, '<h6 class="fw-semibold mt-3">$1</h6>')
-        .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
-        .replace(/\*(.+?)\*/g, '<em>$1</em>')
-        .replace(/^- (.+)$/gm, '<li>$1</li>')
-        .replace(/(<li>[\s\S]*?<\/li>)/g, '<ul>$1</ul>')
-        .replace(/\n\n/g, '<br><br>');
+function _sanitizeMarkdownHtml(html) {
+    const template = document.createElement('template');
+    template.innerHTML = html || '';
+    const blockedTags = new Set(['SCRIPT', 'IFRAME', 'OBJECT', 'EMBED', 'STYLE', 'LINK', 'META', 'BASE', 'FORM']);
 
-    const exHtml = (material.practical_examples || '')
-        .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
-        .replace(/\n\n/g, '<br><br>');
+    const sanitizeNode = (parent) => {
+        Array.from(parent.children).forEach((el) => {
+            if (blockedTags.has(el.tagName)) {
+                el.remove();
+                return;
+            }
+            Array.from(el.attributes).forEach((attr) => {
+                const name = attr.name.toLowerCase();
+                const valNormalized = (attr.value || '').replace(/[\u0000-\u0020\s]+/g, '').toLowerCase();
+                if (name.startsWith('on')) {
+                    el.removeAttribute(attr.name);
+                } else if (
+                    (name === 'href' || name === 'src' || name === 'xlink:href') &&
+                    (valNormalized.startsWith('javascript:') || valNormalized.startsWith('vbscript:') || valNormalized.startsWith('data:text/html'))
+                ) {
+                    el.removeAttribute(attr.name);
+                }
+            });
+            sanitizeNode(el);
+        });
+    };
+    sanitizeNode(template.content);
+
+    // Wrap tables in responsive scroll container
+    template.content.querySelectorAll('table').forEach((table) => {
+        if (table.parentElement && table.parentElement.classList.contains('table-responsive')) return;
+        const wrapper = document.createElement('div');
+        wrapper.className = 'table-responsive';
+        table.parentNode.insertBefore(wrapper, table);
+        wrapper.appendChild(table);
+    });
+
+    return template.innerHTML;
+}
+
+window.renderFormattedMarkdown = function (markdownText) {
+    const raw = (markdownText || '').toString().trim();
+    if (!raw) return '';
+
+    if (typeof marked !== 'undefined' && typeof marked.parse === 'function') {
+        const parsed = marked.parse(raw, { gfm: true, breaks: true });
+        return _sanitizeMarkdownHtml(parsed);
+    }
+
+    const div = document.createElement('div');
+    div.textContent = raw;
+    return `<p>${div.innerHTML.replace(/\n\n+/g, '</p><p>').replace(/\n/g, '<br>')}</p>`;
+};
+
+function _formatNotes(material) {
+    const notesHtml = window.renderFormattedMarkdown(material.notes || '');
+    const exHtml = window.renderFormattedMarkdown(material.practical_examples || '');
 
     return `
-            <div class="d-flex justify-content-end mb-2">
-                <button class="btn btn-sm btn-outline-primary" onclick="if(window.speechSynthesis.speaking){window.speechSynthesis.cancel(); this.innerHTML='<i class=\\'fa-solid fa-volume-high me-1\\'></i> Listen';}else{const u = new SpeechSynthesisUtterance(this.parentElement.nextElementSibling.innerText); u.onend = () => this.innerHTML='<i class=\\'fa-solid fa-volume-high me-1\\'></i> Listen'; this.innerHTML='<i class=\\'fa-solid fa-stop me-1\\'></i> Stop'; window.speechSynthesis.speak(u);}">
-                    <i class="fa-solid fa-volume-high me-1"></i> Listen
-                </button>
-            </div>
-            <div class="mb-4">${notesHtml}</div>
-            <hr>
-            <h5 class="fw-bold mt-4"><i class="fa-solid fa-lightbulb me-2 text-warning"></i>Practical Frameworks & Examples</h5>
-            <div class="mb-3">${exHtml}</div>`;
+            <div class="study-markdown-body mb-4">${notesHtml}</div>
+            ${exHtml ? `<hr><h5 class="fw-bold mt-4 mb-3"><i class="fa-solid fa-lightbulb me-2 text-warning"></i>Practical Frameworks & Examples</h5><div class="study-markdown-body mb-3">${exHtml}</div>` : ''}`;
 }
 
 function _renderStudyNotes(htmlContent) {

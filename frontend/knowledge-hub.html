@@ -136,7 +136,7 @@
                     <div class="tab-content" id="knowledgeTabsContent">
                         <div class="tab-pane fade show active p-4 bg-white border rounded shadow-sm" id="notes-pane"
                             role="tabpanel" style="display: block;">
-                            <div id="studyNotesContainer"></div>
+                            <div id="studyNotesContainer" class="study-markdown-body"></div>
                         </div>
                         <div class="tab-pane fade p-4 bg-white border rounded shadow-sm" id="quiz-pane" role="tabpanel"
                             style="display: none;">
@@ -175,8 +175,9 @@
         </div>
     </div>
 
-    <!-- Bootstrap 5 JS Bundle -->
+    <!-- Bootstrap 5 JS Bundle & Markdown Parser -->
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/marked@15.0.12/marked.min.js"></script>
     <script src="./js/auth.js"></script>
     <script src="./js/apple_scroll.js"></script>
     <script src="./js/ui_logic.js"></script>
@@ -259,6 +260,45 @@
             }
         };
 
+        function _escapeHtml(str) {
+            const div = document.createElement('div');
+            div.textContent = (str || '').toString();
+            return div.innerHTML;
+        }
+
+        function _renderSummaryPayload(notesMaterial, courseTitle, pdfText, userLang) {
+            const container = document.getElementById('studyNotesContainer');
+            if (!container) return;
+
+            if (notesMaterial && typeof notesMaterial === 'object' && notesMaterial.notes) {
+                if (typeof _formatNotes === 'function') {
+                    container.innerHTML = _formatNotes(notesMaterial);
+                } else {
+                    const md = `${notesMaterial.notes}\n\n${notesMaterial.practical_examples || ''}`;
+                    container.innerHTML = (typeof window.renderFormattedMarkdown === 'function')
+                        ? window.renderFormattedMarkdown(md)
+                        : `<pre style="white-space:pre-wrap;">${_escapeHtml(md)}</pre>`;
+                }
+                return;
+            }
+
+            if (typeof notesMaterial === 'string' && notesMaterial.trim()) {
+                container.innerHTML = (typeof window.renderFormattedMarkdown === 'function')
+                    ? window.renderFormattedMarkdown(notesMaterial)
+                    : `<pre style="white-space:pre-wrap;">${_escapeHtml(notesMaterial)}</pre>`;
+                return;
+            }
+
+            const excerpt = (pdfText || '').trim().slice(0, 2400);
+            const localMd = userLang === 'hi'
+                ? `## ${_escapeHtml(courseTitle)} — कार्यकारी सारांश (ऑफ़लाइन फ़ॉलबैक)\n\nदस्तावेज़ से **${(pdfText || '').length}** वर्ण सफलतापूर्वक निकाले गए।\n\n> AI सेवा समय सीमा से अधिक होने के कारण यह स्थानीय दस्तावेज़ सारांश दिखाया गया है।\n\n### मुख्य अंश\n\n${excerpt ? excerpt : 'दस्तावेज़ का पाठ सफलतापूर्वक संसाधित किया गया है। अभ्यास के लिए **Document Practice Quiz** टैब देखें।'}`
+                : `## ${courseTitle} — Executive Summary (Fast Local Fallback)\n\nSuccessfully extracted **${(pdfText || '').length}** characters from the uploaded document.\n\n> Remote AI synthesis timed out; displaying structured local document summary so you can review key concepts immediately.\n\n| Metric | Value |\n| --- | --- |\n| Document Title | ${courseTitle} |\n| Extracted Length | ${(pdfText || '').length} chars |\n| Practice Assessment | Ready in Quiz Tab |\n\n### Extracted Document Preview\n\n${excerpt ? excerpt : 'Document text processed cleanly. Switch to **Document Practice Quiz** to test your understanding.'}`;
+
+            container.innerHTML = (typeof window.renderFormattedMarkdown === 'function')
+                ? window.renderFormattedMarkdown(localMd)
+                : `<pre style="white-space:pre-wrap;">${_escapeHtml(localMd)}</pre>`;
+        }
+
         // ─── 2. Document Analysis Pipeline ─────────────────────────────────────────
         async function analyzeDocument() {
             const fileInput = document.getElementById('pdfUpload');
@@ -271,64 +311,120 @@
             const statusEl = document.getElementById('uploadStatus');
             btn.disabled = true;
             btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin me-2"></i> Analyzing...`;
-            statusEl.innerHTML = '<span class="text-info"><i class="fa-solid fa-spinner fa-spin"></i> Parsing document structure & extracting text...</span>';
+            statusEl.innerHTML = '<span class="text-info"><i class="fa-solid fa-spinner fa-spin me-1"></i> Parsing document structure & extracting text...</span>';
             document.getElementById('resultsSection').classList.add('d-none');
 
             const file = fileInput.files[0];
             const formData = new FormData();
             formData.append("file", file);
 
+            window._lastUploadedPdfText = '';
+            window._lastUploadedCourseTitle = '';
+            window._currentDocumentMCQs = null;
+
+            let uploadTimeoutId = null;
+            let synthTimeoutId = null;
+
             try {
-                // Step 1: Upload and extract text
-                const uploadResp = await fetch(`${BACKEND}/upload_document`, { method: 'POST', body: formData });
+                // Step 1: Upload and extract text (dedicated 15s upload timeout)
+                const uploadController = new AbortController();
+                uploadTimeoutId = setTimeout(() => uploadController.abort(), 15000);
+                const uploadResp = await fetch(`${BACKEND}/upload_document`, {
+                    method: 'POST',
+                    body: formData,
+                    signal: uploadController.signal
+                });
+                clearTimeout(uploadTimeoutId);
+                uploadTimeoutId = null;
                 if (!uploadResp.ok) throw new Error("Upload Failed");
                 const uploadData = await uploadResp.json();
                 const pdfText = uploadData.extracted_text_full || uploadData.extracted_text_preview || uploadData.extracted_text || "";
 
                 const courseTitle = file.name.replace(/\.pdf$/i, '');
                 const userLang = (typeof getUserSession === 'function' && getUserSession().language) || localStorage.getItem('selected_language') || 'en';
+                const truncatedPdf = pdfText.slice(0, 6000);
                 window._lastUploadedPdfText = pdfText;
                 window._lastUploadedCourseTitle = courseTitle;
-                window._currentDocumentMCQs = null; // Reset for new document
 
-                // Step 2: Generate notes first and display them immediately
-                statusEl.innerHTML = '<span class="text-info"><i class="fa-solid fa-spinner fa-spin"></i> Synthesizing Executive Summary & Notes...</span>';
+                // Step 2: Immediately update status and generate Summary + Quiz concurrently (dedicated 25s synthesis timeout)
+                statusEl.innerHTML = '<span class="text-info"><i class="fa-solid fa-spinner fa-spin me-1"></i> Generating Executive Summary & Practice Quiz...</span>';
 
-                let notesMaterial = null;
-                try {
-                    const notesResp = await fetch(`${BACKEND}/study_material?course=${encodeURIComponent(courseTitle)}&lang=${userLang}`);
-                    if (notesResp.ok) {
-                        notesMaterial = await notesResp.json();
-                    }
-                } catch (notesErr) {
-                    console.warn("Notes generation warning:", notesErr);
+                const reqPayload = JSON.stringify({
+                    course_title: courseTitle,
+                    topic: courseTitle,
+                    pdf_text: truncatedPdf,
+                    language: userLang
+                });
+                const jsonHeaders = { 'Content-Type': 'application/json' };
+                const synthController = new AbortController();
+                synthTimeoutId = setTimeout(() => synthController.abort(), 25000);
+
+                const [notesResult, quizResult] = await Promise.allSettled([
+                    fetch(`${BACKEND}/study_material`, {
+                        method: 'POST',
+                        headers: jsonHeaders,
+                        body: reqPayload,
+                        signal: synthController.signal
+                    }).then(r => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`)))),
+                    fetch(`${BACKEND}/study_mcqs`, {
+                        method: 'POST',
+                        headers: jsonHeaders,
+                        body: reqPayload,
+                        signal: synthController.signal
+                    }).then(r => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+                ]);
+                clearTimeout(synthTimeoutId);
+                synthTimeoutId = null;
+
+                const notesMaterial = (notesResult.status === 'fulfilled' && notesResult.value) ? notesResult.value : null;
+                _renderSummaryPayload(notesMaterial, courseTitle, pdfText, userLang);
+
+                let mcqs = [];
+                if (quizResult.status === 'fulfilled' && quizResult.value) {
+                    const rawData = quizResult.value;
+                    mcqs = Array.isArray(rawData)
+                        ? rawData
+                        : (rawData.questions || rawData.mcqs || (rawData.quiz && rawData.quiz.questions) || []);
+                }
+                if (!mcqs || mcqs.length === 0) {
+                    mcqs = _generateLocalDocumentMCQs(courseTitle, userLang);
                 }
 
-                if (notesMaterial) {
-                    document.getElementById('studyNotesContainer').innerHTML = _formatNotes(notesMaterial);
-                } else {
-                    document.getElementById('studyNotesContainer').innerHTML = `
-                        <div class="p-4 border rounded bg-light">
-                            <h5 class="fw-bold text-navy mb-2"><i class="fa-solid fa-file-lines text-primary me-2"></i>Document Overview: ${courseTitle}</h5>
-                            <p class="text-muted small">Successfully extracted ${pdfText.length} characters from ${file.name}. Review below or switch to the Quiz tab.</p>
-                            <div class="p-3 bg-white border rounded small" style="max-height: 400px; overflow-y: auto; white-space: pre-wrap;">${pdfText.slice(0, 3000)}...</div>
-                        </div>`;
-                }
+                window._currentDocumentMCQs = mcqs;
+                _renderQuizList(mcqs, courseTitle, userLang);
 
-                // Immediately display results section in notes tab
+                const badge = document.getElementById('quizBadge');
+                if (badge) badge.classList.remove('d-none');
+
+                // Display results section immediately with both tabs populated
                 document.getElementById('resultsSection').classList.remove('d-none');
                 window.switchKnowledgeTab('notes');
 
-                // Step 3: Trigger background quiz preparation & show direct clickable prompt
-                statusEl.innerHTML = `<span class="text-success"><i class="fa-solid fa-circle-check me-1"></i> Document analyzed! Explore notes below or click <a href="javascript:void(0)" onclick="switchKnowledgeTab('quiz')" class="fw-bold text-decoration-underline text-success"><i class="fa-solid fa-clipboard-question ms-1"></i> Document Practice Quiz</a> to test your knowledge.</span>`;
-
-                // Pre-fetch quiz in background so it's instantly ready when user clicks the tab
-                window.generateDocumentQuiz(false);
+                const timedOutFallback = (notesResult.status === 'rejected' || quizResult.status === 'rejected');
+                statusEl.innerHTML = timedOutFallback
+                    ? `<span class="text-success"><i class="fa-solid fa-circle-check me-1"></i> Document ready (fast fallback engaged where needed)! Review notes or switch to <a href="javascript:void(0)" onclick="switchKnowledgeTab('quiz')" class="fw-bold text-decoration-underline text-success"><i class="fa-solid fa-clipboard-question ms-1"></i> Document Practice Quiz</a>.</span>`
+                    : `<span class="text-success"><i class="fa-solid fa-circle-check me-1"></i> Document analyzed! Explore notes below or click <a href="javascript:void(0)" onclick="switchKnowledgeTab('quiz')" class="fw-bold text-decoration-underline text-success"><i class="fa-solid fa-clipboard-question ms-1"></i> Document Practice Quiz</a> to test your knowledge.</span>`;
 
             } catch (err) {
                 console.error("Document analysis error:", err);
-                statusEl.innerHTML = `<span class="text-danger"><i class="fa-solid fa-triangle-exclamation"></i> Error processing document. Please try again.</span>`;
+                const fallbackTitle = (file && file.name ? file.name.replace(/\.pdf$/i, '') : 'Uploaded Document');
+                const userLang = (typeof getUserSession === 'function' && getUserSession().language) || localStorage.getItem('selected_language') || 'en';
+                if (err && err.name === 'AbortError') {
+                    _renderSummaryPayload(null, fallbackTitle, '', userLang);
+                    const fallbackMCQs = _generateLocalDocumentMCQs(fallbackTitle, userLang);
+                    window._currentDocumentMCQs = fallbackMCQs;
+                    _renderQuizList(fallbackMCQs, fallbackTitle, userLang);
+                    const badge = document.getElementById('quizBadge');
+                    if (badge) badge.classList.remove('d-none');
+                    document.getElementById('resultsSection').classList.remove('d-none');
+                    window.switchKnowledgeTab('notes');
+                    statusEl.innerHTML = `<span class="text-warning"><i class="fa-solid fa-clock me-1"></i> Upload timed out — loaded fast local summary & practice quiz.</span>`;
+                } else {
+                    statusEl.innerHTML = `<span class="text-danger"><i class="fa-solid fa-triangle-exclamation me-1"></i> Error processing document. Please try again.</span>`;
+                }
             } finally {
+                if (uploadTimeoutId) clearTimeout(uploadTimeoutId);
+                if (synthTimeoutId) clearTimeout(synthTimeoutId);
                 btn.disabled = false;
                 btn.innerHTML = `Analyze & Generate Material <i class="fa-solid fa-wand-magic-sparkles ms-2"></i>`;
             }
@@ -378,7 +474,7 @@
 
             try {
                 const controller = new AbortController();
-                const timeoutId = setTimeout(() => controller.abort(), 40000);
+                const timeoutId = setTimeout(() => controller.abort(), 25000);
 
                 let mcqs = [];
                 let resp = await fetch(`${BACKEND}/study_mcqs`, {

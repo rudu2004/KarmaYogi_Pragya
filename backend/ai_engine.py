@@ -471,17 +471,18 @@ def _call_llm_with_fallback(prompt: str, temperature: float = 0.2, json_mode: bo
       T5: Qwen2.5-72B / Mistral-7B (HF Router /v1/chat/completions, max 5s)
       T6: Local Lightweight Engine (Deterministic Templates, <5ms)
     """
-    deadline = time.monotonic() + 20.0
+    per_tier = 7.0 if json_mode else 14.0
+    deadline = time.monotonic() + (20.0 if json_mode else 23.5)
 
     def _remaining(max_sec: float) -> float:
         return min(max_sec, max(0.0, deadline - time.monotonic()))
 
     tiers = [
-        ("Tier 1 (gemini-3.5-flash-lite)", 10.0, 10.0, lambda t: _call_gemini_model(prompt, model_name="gemini-3.5-flash-lite", timeout=t, temperature=temperature, json_mode=json_mode)),
-        ("Tier 2 (gemini-3.6-flash)", 10.0, 10.0, lambda t: _call_gemini_model(prompt, model_name="gemini-3.6-flash", timeout=t, temperature=temperature, json_mode=json_mode)),
-        ("Tier 3 (Groq openai/gpt-oss-120b)", 6.0, 1.5, lambda t: _call_groq(prompt, model_name="openai/gpt-oss-120b", timeout=t, temperature=temperature, json_mode=json_mode)),
-        ("Tier 4 (Groq openai/gpt-oss-20b / qwen3.8-27b)", 6.0, 1.5, lambda t: _call_groq(prompt, model_name="openai/gpt-oss-20b", timeout=t, temperature=temperature, json_mode=json_mode, candidate_models=["openai/gpt-oss-20b", "qwen/qwen3.8-27b"])),
-        ("Tier 5 (HuggingFace Router Chat)", 5.0, 1.5, lambda t: _call_hf_text_generation(prompt, timeout=t)),
+        ("Tier 1 (gemini-3.5-flash-lite)", per_tier, 10.0, lambda t: _call_gemini_model(prompt, model_name="gemini-3.5-flash-lite", timeout=t, temperature=temperature, json_mode=json_mode)),
+        ("Tier 2 (gemini-3.6-flash)", per_tier, 10.0, lambda t: _call_gemini_model(prompt, model_name="gemini-3.6-flash", timeout=t, temperature=temperature, json_mode=json_mode)),
+        ("Tier 3 (Groq openai/gpt-oss-120b)", per_tier, 1.5, lambda t: _call_groq(prompt, model_name="openai/gpt-oss-120b", timeout=t, temperature=temperature, json_mode=json_mode)),
+        ("Tier 4 (Groq openai/gpt-oss-20b / qwen3.8-27b)", per_tier, 1.5, lambda t: _call_groq(prompt, model_name="openai/gpt-oss-20b", timeout=t, temperature=temperature, json_mode=json_mode, candidate_models=["openai/gpt-oss-20b", "qwen/qwen3.8-27b"])),
+        ("Tier 5 (HuggingFace Router Chat)", per_tier, 1.5, lambda t: _call_hf_text_generation(prompt, timeout=t)),
     ]
 
     for label, tier_cap, min_needed, runner in tiers:
@@ -1019,30 +1020,35 @@ Using the competency mapping paradigm of {course_title}, NSSTA nodal officers au
         }
 
 
-def generate_study_assistant(course_title: str, query: str = "", language: str = "en") -> Dict[str, Any]:
-    """Generate exhaustive, textbook-depth study guide with multi-tier LLM fallback and rich offline fallback."""
+def generate_study_assistant(course_title: str, query: str = "", language: str = "en", context_text: str = "") -> Dict[str, Any]:
+    """Generate concise, high-density structured study notes with multi-tier LLM fallback."""
     fallback = _get_fallback_study_material(course_title, language=language)
     is_hi = language == "hi"
     
     if is_hi:
         lang_instruction = (
             "CRITICAL BILINGUAL REQUIREMENT: The learner prefers Hindi. "
-            "You MUST generate the exhaustive Markdown study notes, theoretical definitions, practical examples, and all case studies entirely in authentic, professional Hindi (Devanagari script)."
+            "You MUST generate the structured Markdown study notes, tables, definitions, and case studies entirely in authentic, professional Hindi (Devanagari script)."
         )
     else:
-        lang_instruction = "Generate all content in comprehensive English."
+        lang_instruction = "Generate all content in clear, authoritative English."
 
-    query_context = f"\nSpecific user inquiry to address in detail: '{query}'." if query else ""
+    clean_ctx = re.sub(r'\s+', ' ', (context_text or "")).strip()[:6000]
+    doc_context = (
+        f'\nGround your executive summary directly in this uploaded source document excerpt:\n"""\n{clean_ctx}\n"""\n'
+        if clean_ctx else ""
+    )
+    query_context = f"\nSpecific user inquiry to address in detail: '{query}'." if query and query.strip().lower() != (course_title or "").strip().lower() else ""
 
-    prompt = rf"""Generate an exhaustive, textbook-depth study guide for the topic: '{course_title}'.{query_context}
+    prompt = rf"""Generate concise, high-density structured study notes (~700-900 words total) for the topic: '{course_title}'.{query_context}{doc_context}
 {lang_instruction}
 
-Format the response with detailed Markdown:
-- Minimum 5 primary sections with ## headers.
-- Full conceptual descriptions, key definitions, workflows, and best practices.
-- Code snippets or data architecture diagrams where relevant.
-- End with a dedicated section '## Practical Frameworks & Real-World Case Studies' featuring at least 3 concrete Indian administrative/governance application scenarios.
-DO NOT output brief summaries or 3 generic bullet points. Output exhaustive learning content.
+Format the response with clean GitHub-Flavored Markdown:
+- 4 to 5 focused sections with `##` headers and crisp bullet points (`- `).
+- Include at least one structured Markdown comparison or key-concepts table (`| Concept | Description | Governance Impact |`).
+- Include key definitions, operational workflows, and actionable takeaways.
+- End with a dedicated section `## Practical Frameworks & Real-World Case Studies` featuring 2-3 concise Indian administrative/governance application scenarios.
+Keep explanations tight and scannable so generation finishes fast.
 
 CRITICAL STRUCTURAL INSTRUCTION:
 Separate the core theoretical sections from the practical frameworks section using the delimiter token '---PRACTICAL_EXAMPLES---' placed immediately before '## Practical Frameworks & Real-World Case Studies'.
