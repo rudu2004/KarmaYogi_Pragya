@@ -30,6 +30,9 @@ from ai_engine import (
     generate_study_mcqs,
     ask_pragya_assistant,
     _get_grounded_pragya_response,
+    segment_document_topics,
+    generate_topic_syllabus,
+    generate_topic_content,
 )
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -444,6 +447,23 @@ class StudyMCQRequest(BaseModel):
     document_text: Optional[str] = None
     language: Optional[str] = None
     lang: Optional[str] = None
+
+class SyllabusRequest(BaseModel):
+    topic: Optional[str] = None
+    course_title: Optional[str] = None
+    pdf_text: Optional[str] = ""
+    language: Optional[str] = None
+    lang: Optional[str] = None
+
+class TopicContentRequest(BaseModel):
+    course_title: Optional[str] = "Core Competency"
+    topic_title: str
+    topic_index: Optional[int] = 1
+    total_topics: Optional[int] = 6
+    pdf_chunk: Optional[str] = ""
+    language: Optional[str] = None
+    lang: Optional[str] = None
+    mode: Optional[str] = "all"
 
 class PragyaQuery(BaseModel):
     course_title: str
@@ -974,48 +994,134 @@ def get_course(course_id: str, lang: str = "en", db: sqlite3.Connection = Depend
     }
 
 
+@app.post("/api/v1/syllabus")
+@app.post("/syllabus")
+def create_syllabus(req: SyllabusRequest):
+    """Generate 5-7 sequential syllabus topics for a course or PDF excerpt."""
+    target = req.topic or req.course_title or "Core Competency Foundations"
+    language = req.language or req.lang or "en"
+    try:
+        topics = generate_topic_syllabus(target, pdf_text=req.pdf_text or "", language=language)
+        return {"status": "success", "course_title": target, "topics": topics}
+    except Exception as e:
+        print(f"[syllabus endpoint error] {e}")
+        fallback_topics = segment_document_topics(req.pdf_text or "", target)
+        return {"status": "fallback", "course_title": target, "topics": fallback_topics}
+
+
+@app.post("/api/v1/topic_content")
+@app.post("/topic_content")
+def create_topic_content(req: TopicContentRequest):
+    """Generate deep notes, 8 flashcards, and 5 MCQs for ONE focused topic."""
+    language = req.language or req.lang or "en"
+    try:
+        content = generate_topic_content(
+            course_title=req.course_title or "Core Competency",
+            topic_title=req.topic_title,
+            topic_index=max(1, req.topic_index or 1),
+            total_topics=max(1, req.total_topics or 6),
+            pdf_chunk=req.pdf_chunk or "",
+            language=language,
+            mode=req.mode or "all",
+        )
+        return content
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
 @app.post("/api/v1/upload_document")
 @app.post("/upload_document")
 async def upload_document(file: UploadFile = File(...)):
-    """Parse uploaded PDF using pypdf with clean UTF-8 byte decode fallback."""
+    """
+    Fast bounded PDF parser (<= 45 pages or <= 30,000 characters, max 20 MB upload)
+    returning extracted text, coverage metadata, and 5-8 structured Document Topics.
+    """
     import io
     text = ""
     filename = file.filename or "unknown.pdf"
+    page_count = 0
+    pages_processed = 0
+    truncated = False
+    max_pages = 45
+    max_chars = 30000
+    max_upload_bytes = 20 * 1024 * 1024
+
     try:
-        content = await file.read()
+        chunks = []
+        total_read = 0
+        while True:
+            chunk = await file.read(1024 * 1024)
+            if not chunk:
+                break
+            total_read += len(chunk)
+            if total_read > max_upload_bytes:
+                raise HTTPException(status_code=413, detail="Uploaded PDF exceeds 20 MB size limit.")
+            chunks.append(chunk)
+        content = b"".join(chunks)
+
         if not content:
+            empty_msg = f"[Uploaded file '{filename}' was empty.]"
             return {
                 "message": "Empty file received",
                 "filename": filename,
-                "extracted_text": f"[Uploaded file '{filename}' was empty.]",
-                "extracted_text_full": f"[Uploaded file '{filename}' was empty.]",
+                "char_count": 0,
+                "page_count": 0,
+                "pages_processed": 0,
+                "truncated": False,
+                "page_limit": max_pages,
+                "char_limit": max_chars,
+                "extracted_text": empty_msg,
+                "extracted_text_full": empty_msg,
                 "extracted_text_preview": "",
+                "topics": segment_document_topics("", filename),
             }
 
-        # ── Primary: pypdf extraction ──
+        # ── Primary: bounded pypdf extraction (<1s on large manuals) ──
         try:
             from pypdf import PdfReader
             reader = PdfReader(io.BytesIO(content))
+            page_count = len(reader.pages)
+            if page_count > max_pages:
+                truncated = True
             pages_text = []
-            for page in reader.pages:
+            total_chars = 0
+            for page in reader.pages[:max_pages]:
+                pages_processed += 1
                 try:
-                    p_txt = page.extract_text()
+                    p_txt = (page.extract_text() or "").strip()
                     if p_txt:
-                        pages_text.append(p_txt.strip())
+                        remaining = max_chars - total_chars
+                        if remaining <= 0:
+                            truncated = True
+                            break
+                        if len(p_txt) > remaining:
+                            truncated = True
+                        clipped = p_txt[:remaining]
+                        pages_text.append(clipped)
+                        total_chars += len(clipped)
+                        if total_chars >= max_chars:
+                            if pages_processed < page_count:
+                                truncated = True
+                            break
                 except Exception:
                     continue
             if pages_text:
-                text = "\n\n".join(pages_text)
+                text = "\n\n".join(pages_text)[:max_chars]
         except Exception as e1:
             print(f"[PDF] pypdf extraction failed: {e1}")
 
-        # ── Fallback: decode readable text segments from raw bytes ──
+        # ── Fallback: slice raw bytes BEFORE decoding to avoid memory spikes ──
         if not text or len(text.strip()) < 30:
             try:
-                decoded = content.decode("utf-8", errors="ignore")
+                if len(content) > 120000:
+                    truncated = True
+                decoded = content[:120000].decode("utf-8", errors="ignore")
                 readable = re.findall(r'[\x20-\x7E\u0900-\u097F\n\r\t]{20,}', decoded)
                 if readable:
-                    text = "\n".join(readable)
+                    joined = "\n".join(readable)
+                    if len(joined) > max_chars:
+                        truncated = True
+                    text = joined[:max_chars]
             except Exception as e2:
                 print(f"[PDF] Fallback text decode failed: {e2}")
 
@@ -1024,16 +1130,27 @@ async def upload_document(file: UploadFile = File(...)):
                 f"[Document '{filename}' uploaded successfully. Text extraction yielded minimal content. "
                 f"The file may be image-based, scanned, or encrypted. A standard structural overview has been generated for your study.]"
             )
+    except HTTPException:
+        raise
     except Exception as e:
         print(f"[PDF Upload] Critical error: {e}")
         text = f"[Document upload encountered an issue: {str(e)[:200]}. A fallback overview has been generated for your study.]"
 
+    topics = segment_document_topics(text, filename)
+
     return {
         "message": "Document parsed successfully",
         "filename": filename,
+        "char_count": len(text),
+        "page_count": page_count,
+        "pages_processed": pages_processed,
+        "truncated": truncated,
+        "page_limit": max_pages,
+        "char_limit": max_chars,
         "extracted_text": text,
         "extracted_text_full": text,
         "extracted_text_preview": text[:500] if text else "",
+        "topics": topics,
     }
 
 # ═══════════════════════════════════════════════════════════════════════════════

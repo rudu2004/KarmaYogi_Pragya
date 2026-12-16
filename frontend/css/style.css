@@ -710,3 +710,176 @@ h1, h2, h3, h4, h5, h6 {
     padding: 0;
     font-size: inherit;
 }
+
+@media (min-width: 992px) {
+    .sidebar {
+        transform: translateX(0) !important;
+        display: flex !important;
+    }
+}
+
+/* ─── Topic-Wise Progressive Stepper & Pills ─── */
+.topic-stepper-wrapper {
+    background: #FFFFFF;
+    border: 1px solid var(--card-border);
+    border-radius: var(--radius-card);
+    padding: 0.9rem 1.1rem;
+    box-shadow: var(--shadow-subtle);
+}
+
+.topic-stepper-track {
+    display: flex;
+    gap: 0.65rem;
+    overflow-x: auto;
+    padding-bottom: 0.35rem;
+    scrollbar-width: thin;
+}
+
+.topic-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+    min-height: 44px;
+    padding: 0.45rem 0.9rem;
+    border-radius: 12px;
+    border: 1px solid var(--slate-border);
+    background: #F8FAFC;
+    color: var(--primary-navy);
+    font-size: 0.85rem;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: var(--transition-smooth);
+    flex-shrink: 0;
+}
+
+.topic-pill:hover {
+    border-color: var(--accent-blue);
+    background: #EFF6FF;
+}
+
+.topic-pill.active {
+    background: linear-gradient(135deg, #0A1628 0%, #1E3A8A 100%);
+    color: #FFFFFF;
+    border-color: #1E3A8A;
+    box-shadow: 0 4px 12px rgba(30, 58, 138, 0.22);
+}
+
+.topic-pill.completed:not(.active) {
+    background: #ECFDF5;
+    border-color: #A7F3D0;
+    color: #065F46;
+}
+
+.topic-pill-index {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    font-size: 0.75rem;
+    font-weight: 700;
+    background: rgba(15, 23, 42, 0.08);
+    color: inherit;
+    flex-shrink: 0;
+}
+
+.topic-pill.active .topic-pill-index {
+    background: rgba(255, 255, 255, 0.22);
+    color: #FFFFFF;
+}
+
+.topic-pill.completed:not(.active) .topic-pill-index {
+    background: #059669;
+    color: #FFFFFF;
+}
+
+/* ─── Next Topic Action Banner ─── */
+.next-topic-cta-card {
+    background: linear-gradient(135deg, #F8FAFC 0%, #EFF6FF 100%);
+    border: 1px solid #BFDBFE;
+    border-radius: var(--radius-card);
+    padding: 1.1rem 1.25rem;
+    margin-top: 1.75rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.85rem;
+}
+
+/* ─── 3D Interactive Flashcard Flip Deck ─── */
+.flashcard-scene {
+    perspective: 1200px;
+    width: 100%;
+    max-width: 720px;
+    min-height: 290px;
+    margin: 0 auto;
+    cursor: pointer;
+    user-select: none;
+}
+
+.flashcard-card {
+    position: relative;
+    width: 100%;
+    min-height: 290px;
+    transform-style: preserve-3d;
+    transition: transform 0.55s var(--ease-apple);
+}
+
+.flashcard-card.is-flipped {
+    transform: rotateY(180deg);
+}
+
+.flashcard-face {
+    position: absolute;
+    inset: 0;
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+    border-radius: 16px;
+    border: 1px solid var(--slate-border);
+    background: #FFFFFF;
+    box-shadow: var(--shadow-elevated);
+    padding: 1.75rem 2rem;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+}
+
+.flashcard-face-back {
+    transform: rotateY(180deg);
+    background: linear-gradient(135deg, #F8FAFC 0%, #EFF6FF 100%);
+    border-color: #93C5FD;
+}
+
+.flashcard-prompt-text {
+    font-size: 1.2rem;
+    font-weight: 700;
+    color: var(--primary-navy);
+    line-height: 1.45;
+    text-align: center;
+    margin: auto 0;
+}
+
+.flashcard-answer-text {
+    font-size: 1.05rem;
+    font-weight: 500;
+    color: #1E293B;
+    line-height: 1.6;
+    text-align: center;
+    margin: auto 0;
+}
+
+@media (max-width: 576px) {
+    .flashcard-scene,
+    .flashcard-card {
+        min-height: 320px;
+    }
+    .flashcard-face {
+        padding: 1.25rem;
+    }
+    .flashcard-prompt-text {
+        font-size: 1.05rem;
+    }
+}

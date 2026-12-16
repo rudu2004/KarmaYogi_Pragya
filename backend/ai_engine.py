@@ -8,7 +8,7 @@ import httpx
 import numpy as np
 from google import genai
 from google.genai import types
-from typing import List, Dict, Any
+from typing import List, Dict, Any, Optional
 
 # ─── Hugging Face Serverless Inference Router (Zero-RAM all-MiniLM-L6-v2) ───
 HF_API_URL = "https://router.huggingface.co/hf-inference/models/sentence-transformers/all-MiniLM-L6-v2"
@@ -461,18 +461,24 @@ def _local_fallback_engine(prompt: str, json_mode: bool = True) -> str:
     return "AI service temporarily unavailable. Please retry in a moment."
 
 
-def _call_llm_with_fallback(prompt: str, temperature: float = 0.2, json_mode: bool = True) -> str:
+def _call_llm_with_fallback(
+    prompt: str,
+    temperature: float = 0.2,
+    json_mode: bool = True,
+    per_tier_timeout: Optional[float] = None,
+) -> str:
     """
-    6-Tier Resilient AI Model Hierarchy (bounded under ~20s total cloud failover):
+    6-Tier Resilient AI Model Hierarchy:
       T1: gemini-3.5-flash-lite    (Google GenAI SDK, min 10s API deadline)
       T2: gemini-3.6-flash         (Google GenAI SDK, min 10s API deadline)
-      T3: openai/gpt-oss-120b      (Groq API, max 6s)
-      T4: openai/gpt-oss-20b / qwen/qwen3.8-27b (Groq API, max 6s)
-      T5: Qwen2.5-72B / Mistral-7B (HF Router /v1/chat/completions, max 5s)
+      T3: openai/gpt-oss-120b      (Groq API)
+      T4: openai/gpt-oss-20b / qwen/qwen3.8-27b (Groq API)
+      T5: Qwen2.5-72B / Mistral-7B (HF Router /v1/chat/completions)
       T6: Local Lightweight Engine (Deterministic Templates, <5ms)
     """
-    per_tier = 7.0 if json_mode else 14.0
-    deadline = time.monotonic() + (20.0 if json_mode else 23.5)
+    per_tier = float(per_tier_timeout) if per_tier_timeout is not None else (7.0 if json_mode else 14.0)
+    total_budget = max(20.0, per_tier * 1.9) if per_tier_timeout is not None else (20.0 if json_mode else 23.5)
+    deadline = time.monotonic() + total_budget
 
     def _remaining(max_sec: float) -> float:
         return min(max_sec, max(0.0, deadline - time.monotonic()))
@@ -499,11 +505,17 @@ def _call_llm_with_fallback(prompt: str, temperature: float = 0.2, json_mode: bo
                 continue
             if json_mode:
                 cleaned = clean_json_response(raw)
+                parsed = None
                 try:
                     parsed = json.loads(cleaned)
                 except Exception as je:
-                    print(f"[LLM Fallback] {label} returned invalid JSON ({je}); cascading to next tier.")
-                    continue
+                    sanitized = re.sub(r'\\(?![/"\\bfnrtu])', r'\\\\', cleaned)
+                    try:
+                        parsed = json.loads(sanitized, strict=False)
+                        cleaned = json.dumps(parsed)
+                    except Exception:
+                        print(f"[LLM Fallback] {label} returned invalid JSON ({je}); cascading to next tier.")
+                        continue
                 if not isinstance(parsed, (dict, list)) or len(parsed) == 0:
                     print(f"[LLM Fallback] {label} returned empty/invalid JSON container; cascading to next tier.")
                     continue
@@ -1605,3 +1617,568 @@ For example: {{"response": "Your markdown formatted response here"}}
         print(f"[ask_pragya_assistant] Error: {e}")
         fallback_answer = _get_grounded_pragya_response(course_title, context_notes, query, is_hi)
         return {"response": fallback_answer, "reply": fallback_answer}
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# ─── TOPIC-WISE PROGRESSIVE LEARNING ENGINE ───────────────────────────────────
+# ═══════════════════════════════════════════════════════════════════════════════
+
+_HEADING_PATTERN = re.compile(
+    r'^(?:(?:Chapter|Unit|Module|Section|Lesson|Part)\s+\d+[:.\-\s]+.+|'
+    r'\d{1,2}(?:\.\d+)?[.)]\s+[A-Za-z\u0900-\u097F][^\n]{4,70}|'
+    r'#{1,3}\s+[^\n]{4,70})$',
+    re.MULTILINE | re.IGNORECASE,
+)
+
+
+def _clean_heading_title(raw_line: str, fallback_idx: int, base_name: str) -> str:
+    title = re.sub(r'^#{1,3}\s*', '', (raw_line or '').strip())
+    title = re.sub(r'\s+', ' ', title).strip(' :.-–—')
+    if len(title) < 4:
+        return f"{base_name} — Module {fallback_idx}"
+    if len(title) > 78:
+        title = title[:75].rstrip() + "..."
+    return title
+
+
+def _fallback_course_syllabus(course_title: str, language: str = "en") -> List[Dict[str, Any]]:
+    """Deterministic 6-topic progression when cloud outline is unavailable."""
+    base = re.sub(r'\.pdf$', '', (course_title or "Core Competency"), flags=re.IGNORECASE).strip()
+    if language == "hi":
+        specs = [
+            (f"{base}: आधारभूत सिद्धांत एवं रूपरेखा", "मुख्य परिभाषाएँ, उद्देश्य और कार्यक्षेत्र"),
+            (f"{base} की संरचना एवं प्रमुख घटक", "मॉड्यूलर डिज़ाइन, नियम और मानक तत्व"),
+            (f"कार्यान्वयन कार्यप्रणाली एवं डेटा प्रवाह", "चरण-दर-चरण निष्पादन और एकीकरण"),
+            (f"{base} में सुरक्षा, गुणवतत्ता और मानक", "सत्यापन प्रोटोकॉल और त्रुटि नियंत्रण"),
+            (f"उन्नत अनुप्रयोग एवं प्रशासनिक उपयोग", "MoSPI और iGOT केस स्टडीज़"),
+            (f"प्रदर्शन अनुकूलन एवं सर्वोत्तम अभ्यास", "स्केलेबिलिटी, ऑडिट और निरंतर सुधार"),
+        ]
+    else:
+        specs = [
+            (f"Foundations & Core Concepts of {base}", "Key terminology, scope, and architectural purpose"),
+            (f"Core Syntax, Structure & Primary Elements", "Building blocks, semantic organization, and conventions"),
+            (f"Operational Workflows & Data Processing", "Step-by-step execution patterns and structured composition"),
+            (f"Validation, Governance & Compliance Standards", "Quality controls, security hygiene, and edge-case handling"),
+            (f"Applied Real-World Use Cases & Patterns", "Practical governance and production implementation scenarios"),
+            (f"Optimization, Debugging & Best Practices", "Performance tuning, accessibility, and long-term maintainability"),
+        ]
+    return [
+        {
+            "index": i + 1,
+            "title": t,
+            "subtitle": s,
+            "summary_hint": s,
+            "text_chunk": "",
+        }
+        for i, (t, s) in enumerate(specs)
+    ]
+
+
+def segment_document_topics(text: str, filename: str = "Document") -> List[Dict[str, Any]]:
+    """
+    Fast deterministic PDF segmentation (<5ms) into 5-8 structured Document Topics
+    using heading detection plus balanced character-window partitioning fallback.
+    """
+    base_name = re.sub(r'\.pdf$', '', (filename or "Document"), flags=re.IGNORECASE).strip() or "Document"
+    clean_text = (text or "").strip()
+    if len(clean_text) < 250 or clean_text.startswith("[Document '"):
+        return _fallback_course_syllabus(base_name, language="en")
+
+    # Collect heading matches excluding noisy page footers/TOC dots
+    candidates: List[tuple] = []
+    seen_titles = set()
+    for m in _HEADING_PATTERN.finditer(clean_text):
+        line = m.group(0).strip()
+        if "...." in line or re.match(r'^page\s+\d+', line, re.IGNORECASE):
+            continue
+        title = _clean_heading_title(line, len(candidates) + 1, base_name)
+        key = title.lower()
+        if key in seen_titles:
+            continue
+        # Ensure minimum spacing between heading boundaries (~600 chars)
+        if candidates and (m.start() - candidates[-1][0]) < 600:
+            continue
+        seen_titles.add(key)
+        candidates.append((m.start(), title))
+
+    topics: List[Dict[str, Any]] = []
+    if len(candidates) >= 5:
+        # Down-sample evenly to at most 8 topics if many headings matched
+        if len(candidates) > 8:
+            step = len(candidates) / 8.0
+            candidates = [candidates[int(i * step)] for i in range(8)]
+        for i, (pos, title) in enumerate(candidates):
+            end_pos = candidates[i + 1][0] if i + 1 < len(candidates) else len(clean_text)
+            chunk = clean_text[pos:end_pos].strip()[:6000]
+            first_line = ""
+            for ln in chunk.splitlines()[1:6]:
+                s = ln.strip()
+                if len(s) > 25:
+                    first_line = s[:120]
+                    break
+            topics.append({
+                "index": i + 1,
+                "title": title,
+                "subtitle": first_line or f"Section {i + 1} of {base_name}",
+                "summary_hint": first_line or title,
+                "text_chunk": chunk,
+            })
+        return topics
+
+    # Balanced partitioning into 6 sequential chunks across the extracted text
+    num_chunks = 6 if len(clean_text) >= 3600 else 5
+    chunk_size = max(1, len(clean_text) // num_chunks)
+    curr_start = 0
+    for i in range(num_chunks):
+        start = curr_start
+        if i == num_chunks - 1:
+            end = len(clean_text)
+        else:
+            nominal_end = min(len(clean_text), (i + 1) * chunk_size)
+            win_start = max(start + 1, nominal_end - 200)
+            win_end = min(len(clean_text), nominal_end + 200)
+            nl = clean_text.find("\n\n", win_start, win_end)
+            end = nl if nl != -1 else nominal_end
+            curr_start = end
+        chunk = clean_text[start:end].strip()[:6000]
+        # Derive a descriptive topic title from the first meaningful line in the chunk
+        derived = ""
+        for ln in chunk.splitlines()[:8]:
+            s = re.sub(r'\s+', ' ', ln.strip())
+            if 10 <= len(s) <= 75 and not s.endswith(".") and "...." not in s:
+                derived = s
+                break
+        title = _clean_heading_title(derived, i + 1, base_name) if derived else f"{base_name} — Topic {i + 1}"
+        subtitle = re.sub(r'\s+', ' ', chunk[:130]).strip()
+        topics.append({
+            "index": i + 1,
+            "title": title,
+            "subtitle": subtitle or f"Module {i + 1}",
+            "summary_hint": subtitle or title,
+            "text_chunk": chunk,
+        })
+    return topics
+
+
+def _repair_concatenated_table_rows(text: str) -> str:
+    """Split accidental inline concatenated table rows ONLY outside fenced code blocks."""
+    lines = (text or "").replace("\r\n", "\n").splitlines()
+    out = []
+    in_fence = False
+    for line in lines:
+        stripped = line.lstrip()
+        if stripped.startswith("```") or stripped.startswith("~~~"):
+            in_fence = not in_fence
+            out.append(line)
+            continue
+        if not in_fence and stripped.startswith("|") and stripped.count("|") >= 2:
+            line = re.sub(r'\|\|\s*(?=[A-Za-z0-9\u0900-\u097F*`<["\'-])', '|\n|', line)
+        out.append(line)
+    return "\n".join(out)
+
+
+def generate_topic_syllabus(course_title: str, pdf_text: str = "", language: str = "en") -> List[Dict[str, Any]]:
+    """
+    Fast Topic Outline Generator returning 5-7 sequential topics for a course or uploaded PDF.
+    """
+    base_title = (course_title or "Core Competency").strip()
+    is_hi = language == "hi"
+    doc_clean = re.sub(r'\s+', ' ', (pdf_text or "")).strip()[:4500]
+    has_doc = len(doc_clean) > 250
+    local_outline = segment_document_topics(pdf_text, base_title) if has_doc else _fallback_course_syllabus(base_title, language=language)
+    chunk_by_id = {int(sec["index"]): sec.get("text_chunk", "") for sec in local_outline if sec.get("index") is not None}
+
+    lang_rule = (
+        "All topic titles and subtitles MUST be written in clear professional Hindi (Devanagari script)."
+        if is_hi else
+        "All topic titles and subtitles MUST be written in clear authoritative English."
+    )
+    if has_doc:
+        sections_menu = "\n".join(
+            f'- section_id {sec["index"]}: "{sec["title"]}" — {sec.get("subtitle", "")[:100]}'
+            for sec in local_outline
+        )
+        doc_ctx = (
+            f'\nExtracted document sections (preserve section_id identity cleanly):\n{sections_menu}\n\n'
+            f'Document excerpt:\n"""\n{doc_clean}\n"""\n'
+        )
+    else:
+        doc_ctx = ""
+
+    prompt = f"""Design a focused, sequential learning syllabus of 6 progressive topics for: "{base_title}".{doc_ctx}
+{lang_rule}
+
+Return STRICT JSON ONLY matching this exact schema:
+{{
+  "topics": [
+    {{
+      "index": 1,
+      "section_id": 1,
+      "title": "Concise descriptive topic title",
+      "subtitle": "One-sentence summary of concepts covered"
+    }}
+  ]
+}}
+Generate between 5 and 7 topics ordered from foundational principles to applied mastery.{" Set section_id to the matching extracted section_id." if has_doc else ""}"""
+
+    try:
+        raw = _call_llm_with_fallback(prompt, temperature=0.2, json_mode=True, per_tier_timeout=9.0)
+        parsed = json.loads(raw)
+        items = parsed.get("topics", []) if isinstance(parsed, dict) else (parsed if isinstance(parsed, list) else [])
+        normalized: List[Dict[str, Any]] = []
+        for item in items[:7]:
+            if not isinstance(item, dict):
+                continue
+            t_title = str(item.get("title") or "").strip()
+            t_sub = str(item.get("subtitle") or item.get("summary_hint") or "").strip()
+            if not t_title:
+                continue
+            sec_id = item.get("section_id")
+            try:
+                sec_id_int = int(sec_id) if sec_id is not None else None
+            except (TypeError, ValueError):
+                sec_id_int = None
+            # Attach chunk ONLY if section_id matches an authentic local section ID
+            chunk = chunk_by_id.get(sec_id_int, "") if (has_doc and sec_id_int in chunk_by_id) else ""
+            normalized.append({
+                "index": len(normalized) + 1,
+                "section_id": sec_id_int if sec_id_int in chunk_by_id else None,
+                "title": t_title,
+                "subtitle": t_sub or f"Module {len(normalized) + 1}",
+                "summary_hint": t_sub or t_title,
+                "text_chunk": chunk,
+            })
+        if len(normalized) >= 5:
+            return normalized
+    except Exception as e:
+        print(f"[generate_topic_syllabus] Fallback engaged: {e}")
+
+    return local_outline[:7]
+
+
+def _fallback_topic_notes(
+    course_title: str,
+    topic_title: str,
+    topic_index: int,
+    total_topics: int,
+    pdf_chunk: str = "",
+    language: str = "en",
+) -> str:
+    excerpt = re.sub(r'\s+', ' ', (pdf_chunk or "")).strip()[:650]
+    if language == "hi":
+        excerpt_block = f"\n\n> **दस्तावेज़ संदर्भ अंश:** {excerpt}...\n" if excerpt else ""
+        return (
+            f"## विषय {topic_index}/{total_topics}: {topic_title}\n\n"
+            f"### 1. मुख्य अवधारणा एवं उद्देश्य\n"
+            f"**{topic_title}** पाठ्यक्रम **{course_title}** का एक अनिवार्य चरण है। यह मॉड्यूल व्यावहारिक कार्यान्वयन, मानक संचालन प्रक्रियाओं (SOPs) और त्रुटि-मुक्त प्रणाली डिज़ाइन पर केंद्रित है।"
+            f"{excerpt_block}\n\n"
+            f"### 2. प्रमुख घटकों की तुलनात्मक तालिका\n\n"
+            f"| घटक | कार्यप्रणाली | मुख्य लाभ |\n"
+            f"| --- | --- | --- |\n"
+            f"| आधारभूत नियम | मानकीकृत इनपुट और संरचना | उच्च सटीकता और पठनीयता |\n"
+            f"| व्यावहारिक पैटर्न | मॉड्यूलर और पुन: प्रयोज्य घटक | रखरखाव और स्केलेबिलिटी |\n"
+            f"| सत्यापन एवं ऑडिट | सीमा-मामले और डेटा जांच | शून्य-त्रुटि विश्वसनीयता |\n\n"
+            f"### 3. मुख्य निष्कर्ष (Key Takeaways)\n"
+            f"- **{topic_title}** की प्रत्येक अवधारणा को छोटे व्यावहारिक उदाहरणों के साथ लागू करें।\n"
+            f"- संरचनात्मक स्पष्टता और मानक प्रारूपों का पालन सुनिश्चित करें।\n"
+            f"- अगले विषय पर जाने से पहले फ़्लैशकार्ड और अभ्यास क्विज़ से स्व-मूल्यांकन करें।"
+        )
+
+    excerpt_block = f"\n\n> **Source Context Excerpt:** {excerpt}\n" if excerpt else ""
+    return (
+        f"## Topic {topic_index} of {total_topics}: {topic_title}\n\n"
+        f"### 1. Core Concepts & Technical Mechanics\n"
+        f"**{topic_title}** forms a critical building block within **{course_title}**. Mastering this topic requires understanding its structural rules, execution semantics, and boundary behaviors before integrating it into larger systems."
+        f"{excerpt_block}\n\n"
+        f"### 2. Structured Comparison & Operational Matrix\n\n"
+        f"| Dimension | Standard Practice | Impact on Quality |\n"
+        f"| --- | --- | --- |\n"
+        f"| Structural Definition | Explicit semantic hierarchy and clear boundaries | Prevents ambiguity and parser errors |\n"
+        f"| Implementation Pattern | Modular, self-contained units with clean defaults | Improves readability and maintainability |\n"
+        f"| Verification & Edge Cases | Boundary validation and schema checks | Eliminates silent runtime failures |\n\n"
+        f"### 3. Practical Example & Workflow\n"
+        f"1. **Identify Inputs & Constraints:** Define clear requirements specific to `{topic_title}`.\n"
+        f"2. **Apply Canonical Structure:** Follow standardized conventions so downstream tools and teammates can audit outputs effortlessly.\n"
+        f"3. **Validate Output:** Check edge cases, formatting, and semantic clarity before moving forward.\n\n"
+        f"### 4. Key Takeaways\n"
+        f"- Focus on clean structural semantics inside **{topic_title}**.\n"
+        f"- Test understanding using the **Topic Flashcards** tab (8 active-recall cards).\n"
+        f"- Complete the 5-question **Topic Practice Quiz** before advancing to Topic {min(topic_index + 1, total_topics)}."
+    )
+
+
+def _fallback_topic_flashcards(topic_title: str, course_title: str, pdf_chunk: str = "", language: str = "en") -> List[Dict[str, str]]:
+    if language == "hi":
+        cards = [
+            (f"{topic_title} का मुख्य उद्देश्य क्या है?", f"{course_title} के अंतर्गत {topic_title} मानकीकृत संरचना, स्पष्ट कार्यप्रणाली और विश्वसनीय निष्पादन प्रदान करता है।", "अवधारणा"),
+            (f"{topic_title} में मानकीकरण क्यों आवश्यक है?", "यह विभिन्न प्रणालियों और टीमों के बीच संगति, पठनीयता और त्रुटि-मुक्त एकीकरण सुनिश्चित करता है।", "मानक"),
+            (f"{topic_title} लागू करते समय पहला कदम क्या है?", "आवश्यकताओं, इनपुट सीमाओं और अपेक्षित आउटपुट स्कीमा को स्पष्ट रूप से परिभाषित करना।", "कार्यप्रणाली"),
+            (f"{topic_title} में मॉड्यूलरिटी का क्या लाभ है?", "मॉड्यूलर संरचना कोड या नीति को छोटे, परीक्षण योग्य भागों में विभाजित करके रखरखाव आसान बनाती है।", "आर्किटेक्चर"),
+            (f"{topic_title} में सामान्य त्रुटियों से कैसे बचें?", "नियमित सत्यापन (validation), स्पष्ट नामकरण और सीमा-मामलों (edge cases) के परीक्षण द्वारा।", "सत्यापन"),
+            (f"दस्तावेज़ीकरण {topic_title} की गुणवत्ता कैसे बढ़ाता है?", "स्पष्ट टिप्पणियाँ और उदाहरण टीम के अन्य सदस्यों को त्वरित समझ और ऑडिट की सुविधा देते हैं।", "गवर्नेंस"),
+            (f"{topic_title} और प्रदर्शन अनुकूलन के बीच क्या संबंध है?", "कुशल डिज़ाइन अनावश्यक संसाधन खपत को घटाता है और प्रतिक्रिया समय को तेज करता है।", "अनुकूलन"),
+            (f"{topic_title} में निपुणता का परीक्षण कैसे किया जाता है?", "सक्रिय स्मरण (Active Recall), व्यावहारिक अभ्यास और लक्षित क्विज़ प्रश्नों के माध्यम से।", "मूल्यांकन"),
+        ]
+    else:
+        cards = [
+            (f"What is the primary purpose of {topic_title}?", f"Within {course_title}, {topic_title} establishes structured conventions and predictable mechanics for reliable execution.", "Core Concept"),
+            (f"Why is semantic structure important in {topic_title}?", "Clear semantics improve readability, accessibility, automated parsing, and long-term maintainability.", "Architecture"),
+            (f"What is Step 1 when applying {topic_title}?", "Define the scope, constraints, and canonical schema before writing implementation details.", "Workflow"),
+            (f"How does modularity benefit {topic_title}?", "Breaking work into focused units isolates failures, enables reuse, and simplifies peer audits.", "Design Pattern"),
+            (f"What common pitfall occurs in {topic_title}?", "Skipping edge-case validation or relying on implicit defaults that break under unexpected inputs.", "Edge Cases"),
+            (f"How do you verify correctness in {topic_title}?", "Inspect both structural validity and boundary behavior against expected outputs.", "Verification"),
+            (f"Why combine examples with theory in {topic_title}?", "Concrete examples bridge abstract rules and real production scenarios, boosting retention.", "Practice"),
+            (f"How does {topic_title} fit into the broader roadmap of {course_title}?", "It builds the prerequisite mental model required for subsequent advanced modules in the syllabus.", "Synthesis"),
+        ]
+    return [{"front": f, "back": b, "tag": tag} for f, b, tag in cards]
+
+
+def _fallback_topic_quiz(topic_title: str, course_title: str, language: str = "en") -> List[Dict[str, Any]]:
+    if language == "hi":
+        qs = [
+            (
+                f"{course_title} के अंतर्गत '{topic_title}' का प्रमुख लक्ष्य क्या है?",
+                ["संरचित कार्यप्रणाली और विश्वसनीय परिणाम सुनिश्चित करना", "दस्तावेज़ों को बिना नियम के संग्रहित करना", "सभी सत्यापन जांचों को हटाना", "केवल रंग और फ़ॉन्ट बदलना"],
+                "संरचित कार्यप्रणाली और विश्वसनीय परिणाम सुनिश्चित करना",
+                f"'{topic_title}' का केंद्र मानकीकृत संरचना और सटीक निष्पादन पर होता है।"
+            ),
+            (
+                f"'{topic_title}' को लागू करते समय सर्वोत्तम अभ्यास क्या है?",
+                ["मॉड्यूलर डिज़ाइन और स्पष्ट सीमा सत्यापन का उपयोग करना", "बिना परीक्षण के सीधे उत्पादन में डालना", "सभी घटक एक ही ब्लॉक में मिलाना", "त्रुटि संदेशों को अनदेखा करना"],
+                "मॉड्यूलर डिज़ाइन और स्पष्ट सीमा सत्यापन का उपयोग करना",
+                "मॉड्यूलर और सत्यापित दृष्टिकोण त्रुटियों को कम करता है और रखरखाव को सरल बनाता है।"
+            ),
+            (
+                f"'{topic_title}' में तुलनात्मक तालिका और संरचित उदाहरण क्यों उपयोगी हैं?",
+                ["जटिल अवधारणाओं के बीच स्पष्ट अंतर और उपयोग-मामलों को दर्शाने के लिए", "फ़ाइल का आकार अनावश्यक बढ़ाने के लिए", "नेविगेशन को धीमा करने के लिए", "डेटा को छिपाने के लिए"],
+                "जटिल अवधारणाओं के बीच स्पष्ट अंतर और उपयोग-मामलों को दर्शाने के लिए",
+                "संरचित तुलना निर्णय लेने और त्वरित पुनरावलोकन में सहायता करती है।"
+            ),
+            (
+                f"'{topic_title}' में सामान्य परिचालन त्रुटि कब उत्पन्न होती है?",
+                ["जब सीमा-मामलों (edge cases) और इनपुट प्रारूप की जांच न की जाए", "जब मानक नियमों का पालन किया जाए", "जब कोड या प्रक्रिया का ऑडिट किया जाए", "जब स्पष्ट दस्तावेज़ीकरण हो"],
+                "जब सीमा-मामलों (edge cases) और इनपुट प्रारूप की जांच न की जाए",
+                "असत्यापित इनपुट अप्रत्याशित विफलताओं का प्रमुख कारण बनते हैं।"
+            ),
+            (
+                f"'{topic_title}' में निपुणता सत्यापित करने का सबसे प्रभावी तरीका क्या है?",
+                ["सक्रिय स्मरण फ़्लैशकार्ड और विषय-आधारित अभ्यास क्विज़ हल करना", "केवल शीर्षक पढ़कर आगे बढ़ जाना", "अभ्यास प्रश्नों को छोड़ देना", "संदर्भ के बिना याद करना"],
+                "सक्रिय स्मरण फ़्लैशकार्ड और विषय-आधारित अभ्यास क्विज़ हल करना",
+                "विषय-वार सक्रिय स्मरण और त्वरित फीडबैक अवधारणात्मक समझ को मजबूत करते हैं।"
+            ),
+        ]
+    else:
+        qs = [
+            (
+                f"What is the primary goal of '{topic_title}' within {course_title}?",
+                [
+                    "Establishing structured conventions and predictable mechanics",
+                    "Bypassing validation rules to skip formatting checks",
+                    "Hardcoding arbitrary values without documentation",
+                    "Eliminating modular separation across components",
+                ],
+                "Establishing structured conventions and predictable mechanics",
+                f"'{topic_title}' focuses on predictable structure and sound execution standards.",
+            ),
+            (
+                f"Which implementation approach best supports maintainability in '{topic_title}'?",
+                [
+                    "Modular organization with explicit semantic boundaries",
+                    "Combining unrelated logic inside monolithic blocks",
+                    "Suppressing all runtime warnings and diagnostics",
+                    "Relying on undocumented side effects",
+                ],
+                "Modular organization with explicit semantic boundaries",
+                "Clear semantic boundaries prevent coupling bugs and simplify future updates.",
+            ),
+            (
+                f"Why is boundary validation critical when working with '{topic_title}'?",
+                [
+                    "It prevents silent failures from malformed or unexpected inputs",
+                    "It increases CPU wait time without improving reliability",
+                    "It removes the need for automated testing",
+                    "It disables schema consistency checks",
+                ],
+                "It prevents silent failures from malformed or unexpected inputs",
+                "Validating edge cases early isolates errors before they cascade downstream.",
+            ),
+            (
+                f"How do structured comparison tables aid mastery of '{topic_title}'?",
+                [
+                    "By contrasting trade-offs, syntax, and operational impact side-by-side",
+                    "By replacing all conceptual explanations with blank cells",
+                    "By preventing code readability in production",
+                    "By removing key definitions from study guides",
+                ],
+                "By contrasting trade-offs, syntax, and operational impact side-by-side",
+                "Side-by-side comparisons clarify when and why to choose specific patterns.",
+            ),
+            (
+                f"What is the recommended workflow before advancing past '{topic_title}'?",
+                [
+                    "Review active-recall flashcards and pass the topic practice quiz",
+                    "Skip practical examples and ignore assessment feedback",
+                    "Delete cached summaries without verifying comprehension",
+                    "Avoid testing applied scenarios",
+                ],
+                "Review active-recall flashcards and pass the topic practice quiz",
+                "Testing each single topic via flashcards and MCQs reinforces retention before moving ahead.",
+            ),
+        ]
+    return [
+        {
+            "question": q,
+            "options": opts,
+            "answer": ans,
+            "correct_option": ans,
+            "explanation": exp,
+        }
+        for q, opts, ans, exp in qs
+    ]
+
+
+def generate_topic_content(
+    course_title: str,
+    topic_title: str,
+    topic_index: int = 1,
+    total_topics: int = 6,
+    pdf_chunk: str = "",
+    language: str = "en",
+    mode: str = "all",
+) -> Dict[str, Any]:
+    """
+    Single-Topic Progressive Content Generator:
+    Generates deep, exhaustive notes + 8 active-recall flashcards + 5 calibrated MCQs
+    for ONE focused topic, using 12.0s per-tier JSON LLM calls with deterministic fallback.
+    """
+    c_title = (course_title or "Core Competency").strip()
+    t_title = (topic_title or "Topic Fundamentals").strip()
+    is_hi = language == "hi"
+    clean_chunk = re.sub(r'\s+', ' ', (pdf_chunk or "")).strip()[:6000]
+
+    fallback_notes = _fallback_topic_notes(c_title, t_title, topic_index, total_topics, clean_chunk, language)
+    fallback_cards = _fallback_topic_flashcards(t_title, c_title, clean_chunk, language)
+    fallback_quiz = _fallback_topic_quiz(t_title, c_title, language)
+
+    lang_rule = (
+        "CRITICAL: Every field (Markdown notes, table headers, flashcard front/back/tag, quiz questions/options/explanations) MUST be written in authentic professional Hindi (Devanagari script)."
+        if is_hi else
+        "Write all fields in crisp, authoritative, textbook-grade English."
+    )
+    chunk_ctx = f'\nStrictly ground explanations, examples, flashcards, and MCQs in this source section:\n"""\n{clean_chunk}\n"""\n' if clean_chunk else ""
+
+    prompt = f"""You are an expert curriculum architect. Generate deep, single-topic learning material ONLY for Topic {topic_index} of {total_topics}:
+Course/Document: "{c_title}"
+Focused Topic: "{t_title}"{chunk_ctx}
+{lang_rule}
+
+Return STRICT JSON ONLY matching this exact schema:
+{{
+  "notes": "Rich textbook-depth GitHub-Flavored Markdown study guide (~600-900 words) covering ONLY '{t_title}'. Include ## headings, clear bullet points, concrete syntax/code or policy examples, a properly formatted Markdown table (with blank lines before and after the table, and each row on its own line starting and ending with |), and ## Key Takeaways.",
+  "flashcards": [
+    {{
+      "front": "Focused active-recall question or term prompt about {t_title}",
+      "back": "Concise, accurate 1-3 sentence explanation or syntax/policy example",
+      "tag": "Short category tag"
+    }}
+  ],
+  "quiz": [
+    {{
+      "question": "Calibrated MCQ testing ONLY {t_title}",
+      "options": ["Option A", "Option B", "Option C", "Option D"],
+      "answer": "Exact text of the correct option",
+      "explanation": "Brief rationale explaining why this answer is correct"
+    }}
+  ]
+}}
+
+STRICT REQUIREMENTS:
+- "flashcards" MUST contain EXACTLY 8 items.
+- "quiz" MUST contain EXACTLY 5 items, each with 4 distinct options and "answer" matching one of the 4 options verbatim.
+- Do NOT concatenate Markdown table rows on the same line with ||."""
+
+    notes_out = fallback_notes
+    cards_out = fallback_cards
+    quiz_out = fallback_quiz
+    notes_source = "offline_fallback"
+    quiz_source = "offline_fallback"
+
+    try:
+        raw = _call_llm_with_fallback(prompt, temperature=0.25, json_mode=True, per_tier_timeout=12.0)
+        parsed = json.loads(raw)
+        if isinstance(parsed, dict):
+            raw_notes = str(parsed.get("notes") or "").strip()
+            if len(raw_notes) >= 220:
+                notes_out = _repair_concatenated_table_rows(raw_notes)
+                notes_source = "ai"
+
+            raw_cards = parsed.get("flashcards")
+            if isinstance(raw_cards, list):
+                valid_cards = []
+                for c in raw_cards:
+                    if not isinstance(c, dict):
+                        continue
+                    f_txt = str(c.get("front") or "").strip()
+                    b_txt = str(c.get("back") or "").strip()
+                    tag_txt = str(c.get("tag") or t_title[:24]).strip()
+                    if f_txt and b_txt:
+                        valid_cards.append({"front": f_txt, "back": b_txt, "tag": tag_txt})
+                if len(valid_cards) >= 4:
+                    for fc in fallback_cards:
+                        if len(valid_cards) >= 8:
+                            break
+                        valid_cards.append(fc)
+                    cards_out = valid_cards[:8]
+
+            raw_quiz = parsed.get("quiz") or parsed.get("questions") or parsed.get("mcqs")
+            if isinstance(raw_quiz, list):
+                valid_quiz = []
+                for q in raw_quiz:
+                    if not isinstance(q, dict):
+                        continue
+                    q_txt = str(q.get("question") or "").strip()
+                    opts = q.get("options")
+                    if not q_txt or not isinstance(opts, list) or len(opts) < 4:
+                        continue
+                    clean_opts = [str(o).strip() for o in opts[:4] if str(o).strip()]
+                    if len(clean_opts) != 4 or len({o.lower() for o in clean_opts}) != 4:
+                        continue
+                    raw_ans = str(q.get("answer") or q.get("correct_option") or "").strip()
+                    if not raw_ans:
+                        continue
+                    matched_opt = next((o for o in clean_opts if o.lower() == raw_ans.lower()), None)
+                    if matched_opt is None:
+                        continue
+                    exp = str(q.get("explanation") or "Grounded in topic study notes.").strip()
+                    valid_quiz.append({
+                        "question": q_txt,
+                        "options": clean_opts,
+                        "answer": matched_opt,
+                        "correct_option": matched_opt,
+                        "explanation": exp,
+                    })
+                if len(valid_quiz) >= 5:
+                    quiz_out = valid_quiz[:5]
+                    quiz_source = "ai"
+                elif len(valid_quiz) >= 3:
+                    for fq in fallback_quiz:
+                        if len(valid_quiz) >= 5:
+                            break
+                        valid_quiz.append(fq)
+                    quiz_out = valid_quiz[:5]
+                    quiz_source = "hybrid"
+    except Exception as e:
+        print(f"[generate_topic_content] Error ({e}) - engaging topic-specific fallback")
+
+    return {
+        "course_title": c_title,
+        "topic_title": t_title,
+        "topic_index": topic_index,
+        "total_topics": total_topics,
+        "mode": mode,
+        "notes": notes_out,
+        "notes_source": notes_source,
+        "flashcards": cards_out,
+        "quiz": quiz_out,
+        "quiz_source": quiz_source,
+    }

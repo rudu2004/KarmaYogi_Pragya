@@ -138,30 +138,30 @@ window.renderDiagnosticQuiz = async function () {
         const urlParams = new URLSearchParams(window.location.search);
         const isRetake = urlParams.get('retake') === '1';
 
-    if (isRetake) {
-        sessionStorage.removeItem('assessment_completed');
-        sessionStorage.removeItem('kp_competency');
-        localStorage.removeItem('assessment_completed');
-        localStorage.removeItem('kp_competency');
-        localStorage.removeItem('diagnostic_completed');
-        localStorage.removeItem('karmayogi_assessment');
-        localStorage.removeItem('assessment_results');
-        if (urlParams.get('topic')) localStorage.setItem('user_topic', urlParams.get('topic'));
-        if (urlParams.get('lang')) localStorage.setItem('selected_language', urlParams.get('lang'));
+        if (isRetake) {
+            sessionStorage.removeItem('assessment_completed');
+            sessionStorage.removeItem('kp_competency');
+            localStorage.removeItem('assessment_completed');
+            localStorage.removeItem('kp_competency');
+            localStorage.removeItem('diagnostic_completed');
+            localStorage.removeItem('karmayogi_assessment');
+            localStorage.removeItem('assessment_results');
+            if (urlParams.get('topic')) localStorage.setItem('user_topic', urlParams.get('topic'));
+            if (urlParams.get('lang')) localStorage.setItem('selected_language', urlParams.get('lang'));
 
-        // Remove url params to cleanly reload state if refreshed
-        window.history.replaceState({}, document.title, window.location.pathname);
-    }
+            // Remove url params to cleanly reload state if refreshed
+            window.history.replaceState({}, document.title, window.location.pathname);
+        }
 
-    const quizContainer = document.getElementById('quizContainer');
-    const loadingState = document.getElementById('loadingState');
+        const quizContainer = document.getElementById('quizContainer');
+        const loadingState = document.getElementById('loadingState');
 
-    // 1. Check if diagnostic already completed
-    if (sessionStorage.getItem('assessment_completed') === 'true' || localStorage.getItem('assessment_completed') === 'true' || localStorage.getItem('diagnostic_completed') === 'true') {
-        if (loadingState) loadingState.style.display = 'none';
-        if (quizContainer) {
-            quizContainer.style.display = 'block';
-            quizContainer.innerHTML = `
+        // 1. Check if diagnostic already completed
+        if (sessionStorage.getItem('assessment_completed') === 'true' || localStorage.getItem('assessment_completed') === 'true' || localStorage.getItem('diagnostic_completed') === 'true') {
+            if (loadingState) loadingState.style.display = 'none';
+            if (quizContainer) {
+                quizContainer.style.display = 'block';
+                quizContainer.innerHTML = `
                 <div class="card text-center shadow-sm p-5 border-0">
                     <i class="fa-solid fa-circle-check text-success fa-4x mb-3"></i>
                     <h3 class="fw-bold">Assessment Completed</h3>
@@ -177,93 +177,93 @@ window.renderDiagnosticQuiz = async function () {
                 </div>
             `;
 
-            const retakeBtn = document.getElementById('retakeAssessmentBtn');
-            if (retakeBtn) {
-                retakeBtn.onclick = () => {
-                    sessionStorage.removeItem('assessment_completed');
-                    sessionStorage.removeItem('kp_competency');
-                    localStorage.removeItem('assessment_completed');
-                    localStorage.removeItem('kp_competency');
-                    localStorage.removeItem('diagnostic_completed');
-                    localStorage.removeItem('karmayogi_assessment');
-                    localStorage.removeItem('assessment_results');
-                    window.location.href = 'index.html';
-                };
+                const retakeBtn = document.getElementById('retakeAssessmentBtn');
+                if (retakeBtn) {
+                    retakeBtn.onclick = () => {
+                        sessionStorage.removeItem('assessment_completed');
+                        sessionStorage.removeItem('kp_competency');
+                        localStorage.removeItem('assessment_completed');
+                        localStorage.removeItem('kp_competency');
+                        localStorage.removeItem('diagnostic_completed');
+                        localStorage.removeItem('karmayogi_assessment');
+                        localStorage.removeItem('assessment_results');
+                        window.location.href = 'index.html';
+                    };
+                }
             }
+            return;
         }
-        return;
-    }
 
-    const topic = localStorage.getItem('user_topic') || 'Python Programming';
-    const lang = localStorage.getItem('selected_language') || 'en';
+        const topic = localStorage.getItem('user_topic') || 'Python Programming';
+        const lang = localStorage.getItem('selected_language') || 'en';
 
-    const ctxTopicEl = document.getElementById('assessmentContextTopic');
-    if (ctxTopicEl) ctxTopicEl.textContent = topic;
+        const ctxTopicEl = document.getElementById('assessmentContextTopic');
+        if (ctxTopicEl) ctxTopicEl.textContent = topic;
 
-    if (loadingState) loadingState.style.display = 'block';
-    if (quizContainer) quizContainer.style.display = 'none';
+        if (loadingState) loadingState.style.display = 'block';
+        if (quizContainer) quizContainer.style.display = 'none';
 
-    // Animated 3-step loading stage ticker
-    let stageInterval = null;
-    const stages = [
-        { step: 1, label: '1. Mapping Domain Competencies...' },
-        { step: 2, label: '2. Calibrating Question Difficulty (3 Foundation · 4 Applied · 3 Architecture)...' },
-        { step: 3, label: '3. Finalizing Bilingual Assessment...' }
-    ];
-    let stageIdx = 0;
-    const setStageUI = (idx) => {
-        const s = stages[idx];
-        const stageText = document.getElementById('loadingStageText');
-        if (stageText && s) stageText.textContent = s.label;
-        for (let k = 1; k <= 3; k++) {
-            const pill = document.getElementById(`loadStep${k}`);
-            if (pill) {
-                pill.classList.toggle('active', k <= (idx + 1));
+        // Animated 3-step loading stage ticker
+        let stageInterval = null;
+        const stages = [
+            { step: 1, label: '1. Mapping Domain Competencies...' },
+            { step: 2, label: '2. Calibrating Question Difficulty (3 Foundation · 4 Applied · 3 Architecture)...' },
+            { step: 3, label: '3. Finalizing Bilingual Assessment...' }
+        ];
+        let stageIdx = 0;
+        const setStageUI = (idx) => {
+            const s = stages[idx];
+            const stageText = document.getElementById('loadingStageText');
+            if (stageText && s) stageText.textContent = s.label;
+            for (let k = 1; k <= 3; k++) {
+                const pill = document.getElementById(`loadStep${k}`);
+                if (pill) {
+                    pill.classList.toggle('active', k <= (idx + 1));
+                }
             }
+        };
+        setStageUI(0);
+        stageInterval = setInterval(() => {
+            stageIdx = Math.min(stageIdx + 1, stages.length - 1);
+            setStageUI(stageIdx);
+        }, 2800);
+
+        let questions = null;
+        let isFallbackMode = false;
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 22000); // 22-second timeout aligned with 18s backend cap
+
+        try {
+            const resp = await fetch(`${BACKEND}/diagnostic?topic=${encodeURIComponent(topic)}&lang=${lang}`, {
+                signal: controller.signal
+            });
+            clearTimeout(timeoutId);
+            if (!resp.ok) {
+                const err = await resp.json().catch(() => ({}));
+                throw new Error(err.detail || `HTTP ${resp.status}`);
+            }
+            const data = await resp.json();
+            if (data && Array.isArray(data.questions) && data.questions.length > 0) {
+                questions = data.questions;
+            } else {
+                throw new Error('Backend returned empty questions array');
+            }
+        } catch (err) {
+            clearTimeout(timeoutId);
+            console.warn('[renderDiagnosticQuiz] Live fetch timed out or failed — seamlessly engaging local fallback:', err.message);
+            isFallbackMode = true;
+            questions = _getFallbackQuestions(topic);
+        } finally {
+            if (stageInterval) clearInterval(stageInterval);
         }
-    };
-    setStageUI(0);
-    stageInterval = setInterval(() => {
-        stageIdx = Math.min(stageIdx + 1, stages.length - 1);
-        setStageUI(stageIdx);
-    }, 2800);
 
-    let questions = null;
-    let isFallbackMode = false;
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 22000); // 22-second timeout aligned with 18s backend cap
+        window.currentQuizQuestions = questions;
 
-    try {
-        const resp = await fetch(`${BACKEND}/diagnostic?topic=${encodeURIComponent(topic)}&lang=${lang}`, {
-            signal: controller.signal
-        });
-        clearTimeout(timeoutId);
-        if (!resp.ok) {
-            const err = await resp.json().catch(() => ({}));
-            throw new Error(err.detail || `HTTP ${resp.status}`);
-        }
-        const data = await resp.json();
-        if (data && Array.isArray(data.questions) && data.questions.length > 0) {
-            questions = data.questions;
-        } else {
-            throw new Error('Backend returned empty questions array');
-        }
-    } catch (err) {
-        clearTimeout(timeoutId);
-        console.warn('[renderDiagnosticQuiz] Live fetch timed out or failed — seamlessly engaging local fallback:', err.message);
-        isFallbackMode = true;
-        questions = _getFallbackQuestions(topic);
-    } finally {
-        if (stageInterval) clearInterval(stageInterval);
-    }
+        if (loadingState) loadingState.style.display = 'none';
+        if (quizContainer) quizContainer.style.display = 'block';
 
-    window.currentQuizQuestions = questions;
-
-    if (loadingState) loadingState.style.display = 'none';
-    if (quizContainer) quizContainer.style.display = 'block';
-
-    quizContainer.innerHTML = _buildQuizHTML(questions, isFallbackMode);
-    _attachRadioListeners();
+        quizContainer.innerHTML = _buildQuizHTML(questions, isFallbackMode);
+        _attachRadioListeners();
     } finally {
         window._isFetchingQuiz = false;
     }
@@ -443,7 +443,7 @@ window.renderCoursePathway = function () {
         const isCompleted = course.status === 'Completed';
         const isActive = course.status === 'In Progress';
         const url = `https://igotkarmayogi.gov.in/search?q=${encodeURIComponent(course.title)}`;
-        
+
         let btn = '';
         if (isCompleted) {
             btn = `
@@ -503,11 +503,11 @@ window.renderCoursePathway = function () {
     }).join('');
 };
 
-window.markCourseCompleted = function(idx) {
+window.markCourseCompleted = function (idx) {
     let pathway = [];
     try {
         pathway = JSON.parse(localStorage.getItem('active_course_pathway') || '[]');
-    } catch(e) {}
+    } catch (e) { }
     if (!pathway.length) return;
 
     // Mark current course completed
@@ -703,6 +703,13 @@ window.openStudyAssistant = function (courseTitle) {
 };
 
 window.initStudyPage = async function () {
+    // Purge legacy v1 caches containing raw unformatted markdown/HTML
+    try {
+        Object.keys(localStorage).forEach((k) => {
+            if (k.startsWith('study_notes_')) localStorage.removeItem(k);
+        });
+    } catch (_) {}
+
     const urlParams = new URLSearchParams(window.location.search);
     let courseTitle = urlParams.get('course');
     if (!courseTitle || courseTitle === 'General Knowledge') {
@@ -713,46 +720,62 @@ window.initStudyPage = async function () {
             courseTitle = localStorage.getItem('user_topic') || 'Core Competency Foundations';
         }
     }
-    const lang = localStorage.getItem('selected_language') || 'en';
+    const lang = (typeof getUserSession === 'function' && getUserSession().language) || localStorage.getItem('selected_language') || 'en';
     const courseTitleDisplay = document.getElementById('courseTitleDisplay');
     if (courseTitleDisplay) courseTitleDisplay.textContent = courseTitle;
 
-    // Check localStorage cache first with language scoping
-    const cacheKey = `study_notes_${courseTitle}_${lang}`;
-    const cachedNotes = localStorage.getItem(cacheKey);
+    await window.PragyaTopicEngine.init({
+        courseTitle,
+        topics: null,
+        pdfText: '',
+        language: lang,
+        mode: 'study'
+    });
+};
 
-    const notesContainer = document.getElementById('studyNotesContainer');
+function _escapeHtml(str) {
+    const div = document.createElement('div');
+    div.textContent = (str || '').toString();
+    return div.innerHTML;
+}
 
-    if (cachedNotes && cachedNotes.length > 350 && !cachedNotes.includes('This comprehensive module covers foundational concepts')) {
-        _renderStudyNotes(cachedNotes);
-    } else {
-        localStorage.removeItem(cacheKey);
-        try {
-            const controller = new AbortController();
-            const timeoutId = setTimeout(() => controller.abort(), 120000); // 120 seconds for full 4-tier chain headroom
+function _normalizeMarkdownTables(rawMd) {
+    let text = (rawMd || '').toString().replace(/\r\n/g, '\n').trim();
+    if (!text) return '';
 
-            const resp = await fetch(`${BACKEND}/study_assistant?course_title=${encodeURIComponent(courseTitle)}&lang=${lang}`, { signal: controller.signal });
-            clearTimeout(timeoutId);
-            if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    // Ensure blank lines and line-split joined rows ONLY on confirmed table lines outside fenced code blocks
+    const lines = text.split('\n');
+    const out = [];
+    let inFence = false;
+    const isTableLine = (ln) => {
+        const t = ln.trim();
+        return t.startsWith('|') && t.indexOf('|', 1) !== -1;
+    };
 
-            const material = await resp.json();
-            const formatted = _formatNotes(material);
-            if (formatted && formatted.length > 400 && !formatted.includes('This comprehensive module covers foundational concepts')) {
-                localStorage.setItem(cacheKey, formatted);
+    for (let i = 0; i < lines.length; i++) {
+        let line = lines[i];
+        const trimmed = line.trim();
+        if (trimmed.startsWith('```') || trimmed.startsWith('~~~')) {
+            inFence = !inFence;
+            out.push(line);
+            continue;
+        }
+        if (!inFence && isTableLine(line)) {
+            line = line.replace(/\|\|\s*(?=[A-Za-z0-9\u0900-\u097F*`<["'-])/g, '|\n|');
+            if (out.length > 0 && out[out.length - 1].trim() !== '' && !isTableLine(out[out.length - 1])) {
+                out.push('');
             }
-            _renderStudyNotes(formatted);
-        } catch (err) {
-            console.warn('[initStudyPage] Network fetch failed — auto-loading comprehensive local study guide:', err.message);
-            const fallbackMaterial = _getLocalFallbackNotes(courseTitle, lang);
-            const formatted = _formatNotes(fallbackMaterial);
-            if (formatted && formatted.length > 400 && !formatted.includes('This comprehensive module covers foundational concepts')) {
-                localStorage.setItem(cacheKey, formatted);
+            out.push(line);
+            const nextLine = i + 1 < lines.length ? lines[i + 1] : '';
+            if (nextLine.trim() !== '' && !isTableLine(nextLine)) {
+                out.push('');
             }
-            _renderStudyNotes(formatted);
+        } else {
+            out.push(line);
         }
     }
-
-};
+    return out.join('\n');
+}
 
 function _sanitizeMarkdownHtml(html) {
     const template = document.createElement('template');
@@ -795,7 +818,7 @@ function _sanitizeMarkdownHtml(html) {
 }
 
 window.renderFormattedMarkdown = function (markdownText) {
-    const raw = (markdownText || '').toString().trim();
+    const raw = _normalizeMarkdownTables(markdownText);
     if (!raw) return '';
 
     if (typeof marked !== 'undefined' && typeof marked.parse === 'function') {
@@ -803,14 +826,15 @@ window.renderFormattedMarkdown = function (markdownText) {
         return _sanitizeMarkdownHtml(parsed);
     }
 
-    const div = document.createElement('div');
-    div.textContent = raw;
-    return `<p>${div.innerHTML.replace(/\n\n+/g, '</p><p>').replace(/\n/g, '<br>')}</p>`;
+    return `<p>${_escapeHtml(raw).replace(/\n\n+/g, '</p><p>').replace(/\n/g, '<br>')}</p>`;
 };
 
 function _formatNotes(material) {
-    const notesHtml = window.renderFormattedMarkdown(material.notes || '');
-    const exHtml = window.renderFormattedMarkdown(material.practical_examples || '');
+    if (typeof material === 'string') {
+        return `<div class="study-markdown-body mb-3">${window.renderFormattedMarkdown(material)}</div>`;
+    }
+    const notesHtml = window.renderFormattedMarkdown((material && material.notes) || '');
+    const exHtml = window.renderFormattedMarkdown((material && material.practical_examples) || '');
 
     return `
             <div class="study-markdown-body mb-4">${notesHtml}</div>
@@ -957,9 +981,13 @@ Using the competency mapping paradigm of ${courseTitle}, NSSTA nodal officers au
 window._ttsUtterance = null;
 window._ttsSpeed = 1.0;
 
-window.playVoiceTutor = function() {
+window.playVoiceTutor = function () {
     if (!window._activeStudyNotes) {
-        Swal.fire('Notice', 'Please wait for the study notes to load before playing.', 'info');
+        if (typeof Swal !== 'undefined') {
+            Swal.fire('Notice', 'Please wait for the study notes to load before playing.', 'info');
+        } else {
+            alert('Please wait for the study notes to load before playing.');
+        }
         return;
     }
 
@@ -976,7 +1004,7 @@ window.playVoiceTutor = function() {
     window._ttsUtterance.rate = window._ttsSpeed;
 
     const lang = localStorage.getItem('selected_language') || 'en';
-    
+
     // Attempt to load Indian voices
     const voices = window.speechSynthesis.getVoices();
     let selectedVoice = null;
@@ -986,7 +1014,7 @@ window.playVoiceTutor = function() {
     } else {
         selectedVoice = voices.find(v => v.lang === 'en-IN' || v.name.includes('India')) || voices.find(v => v.lang.startsWith('en'));
     }
-    
+
     if (selectedVoice) window._ttsUtterance.voice = selectedVoice;
 
     // Visual indicator
@@ -1007,7 +1035,7 @@ window.playVoiceTutor = function() {
     window.speechSynthesis.speak(window._ttsUtterance);
 };
 
-window.pauseVoiceTutor = function() {
+window.pauseVoiceTutor = function () {
     if (window.speechSynthesis.speaking && !window.speechSynthesis.paused) {
         window.speechSynthesis.pause();
         const icon = document.querySelector('.audio-toolbar .fa-headphones');
@@ -1016,7 +1044,7 @@ window.pauseVoiceTutor = function() {
     }
 };
 
-window.stopVoiceTutor = function() {
+window.stopVoiceTutor = function () {
     if (window.speechSynthesis.speaking || window.speechSynthesis.paused) {
         window.speechSynthesis.cancel();
         const icon = document.querySelector('.audio-toolbar .fa-headphones');
@@ -1025,7 +1053,7 @@ window.stopVoiceTutor = function() {
     }
 };
 
-window.changeVoiceSpeed = function(speed) {
+window.changeVoiceSpeed = function (speed) {
     window._ttsSpeed = parseFloat(speed);
     if (window._ttsUtterance && window.speechSynthesis.speaking) {
         const wasPaused = window.speechSynthesis.paused;
@@ -1037,135 +1065,814 @@ window.changeVoiceSpeed = function(speed) {
 
 
 window.generateStudyMCQs = async function () {
-    const btn = document.getElementById('btnGenerateMCQ');
+    if (window.PragyaTopicEngine && window._pragyaTopicState && window._pragyaTopicState.topics && window._pragyaTopicState.topics.length) {
+        window.PragyaTopicEngine.switchTab('quiz');
+        const activeTab = document.getElementById('quiz-tab');
+        if (activeTab) activeTab.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return;
+    }
     const container = document.getElementById('mcqContainer');
-    const section = document.getElementById('mcqSection');
-    const summary = document.getElementById('mcq_score_summary');
+    if (container) container.innerHTML = `<div class="alert alert-info">Loading active topic quiz...</div>`;
+};
 
-    btn.disabled = true;
-    btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin me-2"></i> Generating...`;
+// ═══════════════════════════════════════════════════════════════════════════════
+// ─── TOPIC-WISE PROGRESSIVE LEARNING ENGINE (Notes · Flashcards · Quiz) ──────
+// ═══════════════════════════════════════════════════════════════════════════════
+window.PragyaTopicEngine = (function () {
+    let _keyboardBound = false;
+    let _loadSeq = 0;
 
-    section.classList.remove('d-none');
-    container.innerHTML = `<div class="text-center p-4"><i class="fa-solid fa-spinner fa-spin fa-2x text-primary mb-3"></i><p>Crafting rigorous questions...</p></div>`;
-    summary.classList.add('d-none');
-
-    const urlParams = new URLSearchParams(window.location.search);
-    const courseTitle = urlParams.get('course') || 'General Knowledge';
-    const lang = localStorage.getItem('selected_language') || 'en';
-
-    // Use active study notes, slicing to 6000 chars to avoid token limits
-    let pdfText = window._activeStudyNotes || '';
-    if (pdfText.length > 6000) {
-        pdfText = pdfText.slice(0, 6000);
+    function _slugify(str) {
+        const s = (str || 'course').toString().trim();
+        let hash = 2166136261;
+        for (let i = 0; i < s.length; i++) {
+            hash ^= s.charCodeAt(i);
+            hash = Math.imul(hash, 16777619);
+        }
+        const clean = s.toLowerCase().replace(/[^a-z0-9\u0900-\u097F]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 36) || 'course';
+        return `${clean}_${(hash >>> 0).toString(36)}`;
     }
 
-    try {
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 60000);
+    function _contentKey(sourceKey, syllabusVer, topicTitle, idx1Based, lang) {
+        return `kp_topic_v2_${sourceKey}_${syllabusVer}_${idx1Based}_${_slugify(topicTitle)}_${lang}`;
+    }
 
-        const resp = await fetch(`${BACKEND}/study_mcqs`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ 
-                course_title: courseTitle, 
-                pdf_text: pdfText,
-                language: lang
-            }),
-            signal: controller.signal
+    function _doneKey(sourceKey, syllabusVer, lang) {
+        return `kp_topic_done_v2_${sourceKey}_${syllabusVer}_${lang}`;
+    }
+
+    function _syllabusKey(sourceKey, lang) {
+        return `kp_syllabus_v2_${sourceKey}_${lang}`;
+    }
+
+    function _getDoneSet(sourceKey, syllabusVer, lang) {
+        try {
+            const arr = JSON.parse(localStorage.getItem(_doneKey(sourceKey, syllabusVer, lang)) || '[]');
+            return new Set(Array.isArray(arr) ? arr : []);
+        } catch (_) {
+            return new Set();
+        }
+    }
+
+    function _markDone(sourceKey, syllabusVer, lang, idx1Based) {
+        try {
+            const set = _getDoneSet(sourceKey, syllabusVer, lang);
+            set.add(idx1Based);
+            localStorage.setItem(_doneKey(sourceKey, syllabusVer, lang), JSON.stringify(Array.from(set)));
+        } catch (_) {}
+    }
+            set.add(idx1Based);
+            localStorage.setItem(_doneKey(slug, lang), JSON.stringify(Array.from(set)));
+        } catch (_) {}
+    }
+
+    function _localSyllabusFallback(courseTitle, pdfText, lang) {
+        const cleanTitle = (courseTitle || 'Core Competency').replace(/\.pdf$/i, '').trim();
+        if (lang === 'hi') {
+            return [
+                { index: 1, title: `${cleanTitle}: आधारभूत सिद्धांत एवं रूपरेखा`, subtitle: 'मुख्य परिभाषाएँ और उद्देश्य', text_chunk: (pdfText || '').slice(0, 5000) },
+                { index: 2, title: `${cleanTitle} की संरचना एवं प्रमुख घटक`, subtitle: 'मॉड्यूलर डिज़ाइन और नियम', text_chunk: (pdfText || '').slice(5000, 10000) },
+                { index: 3, title: `कार्यान्वयन कार्यप्रणाली एवं डेटा प्रवाह`, subtitle: 'चरण-दर-चरण निष्पादन', text_chunk: (pdfText || '').slice(10000, 15000) },
+                { index: 4, title: `${cleanTitle} में सुरक्षा, गुणवत्ता और मानक`, subtitle: 'सत्यापन और सीमा-मामले', text_chunk: (pdfText || '').slice(15000, 20000) },
+                { index: 5, title: `व्यावहारिक अनुप्रयोग एवं केस स्टडीज़`, subtitle: 'MoSPI और iGOT उदाहरण', text_chunk: (pdfText || '').slice(20000, 25000) },
+                { index: 6, title: `अनुकूलन एवं सर्वोत्तम अभ्यास`, subtitle: 'निष्पादन ऑडिट और सुधार', text_chunk: (pdfText || '').slice(25000, 30000) },
+            ];
+        }
+        return [
+            { index: 1, title: `Foundations & Core Concepts of ${cleanTitle}`, subtitle: 'Key terminology, scope, and purpose', text_chunk: (pdfText || '').slice(0, 5000) },
+            { index: 2, title: `Core Syntax, Structure & Primary Elements`, subtitle: 'Building blocks and semantic patterns', text_chunk: (pdfText || '').slice(5000, 10000) },
+            { index: 3, title: `Operational Workflows & Data Handling`, subtitle: 'Execution pipelines and composition', text_chunk: (pdfText || '').slice(10000, 15000) },
+            { index: 4, title: `Validation, Governance & Quality Controls`, subtitle: 'Edge cases, safety, and auditing', text_chunk: (pdfText || '').slice(15000, 20000) },
+            { index: 5, title: `Applied Use Cases & Real-World Patterns`, subtitle: 'Practical governance implementations', text_chunk: (pdfText || '').slice(20000, 25000) },
+            { index: 6, title: `Optimization & Best Practices`, subtitle: 'Performance tuning and maintainability', text_chunk: (pdfText || '').slice(25000, 30000) },
+        ];
+    }
+
+    function _localTopicContentFallback(courseTitle, topicObj, topicIdx1, totalTopics, lang) {
+        const tTitle = topicObj.title || `Topic ${topicIdx1}`;
+        const chunk = (topicObj.text_chunk || '').trim().slice(0, 600);
+        const isHi = lang === 'hi';
+        const excerptBlock = chunk ? `\n\n> **${isHi ? 'दस्तावेज़ संदर्भ' : 'Document Context Excerpt'}:** ${chunk}...\n` : '';
+        const notes = isHi
+            ? `## विषय ${topicIdx1}/${totalTopics}: ${tTitle}\n\n### 1. मुख्य अवधारणा एवं रूपरेखा\n**${tTitle}** (${courseTitle}) के अंतर्गत मानकीकृत संरचना, नियम और व्यावहारिक कार्यान्वयन शामिल हैं।${excerptBlock}\n\n| आयाम | मानक दृष्टिकोण | प्रभाव |\n| --- | --- | --- |\n| संरचना | स्पष्ट पदानुक्रम और सिमेंटिक्स | उच्च पठनीयता और सटीकता |\n| निष्पादन | मॉड्यूलर और सत्यापित घटक | त्रुटि में कमी और स्केलेबिलिटी |\n\n### 2. मुख्य निष्कर्ष\n- अगले विषय पर जाने से पहले फ़्लैशकार्ड (8 कार्ड) और अभ्यास क्विज़ (5 प्रश्न) पूरा करें।`
+            : `## Topic ${topicIdx1} of ${totalTopics}: ${tTitle}\n\n### 1. Core Concepts & Technical Mechanics\n**${tTitle}** within **${courseTitle}** defines structured rules, execution patterns, and boundary controls for dependable implementation.${excerptBlock}\n\n### 2. Comparative Matrix\n\n| Dimension | Canonical Approach | Practical Impact |\n| --- | --- | --- |\n| Structure | Explicit semantic hierarchy and clear boundaries | Prevents parser and integration bugs |\n| Verification | Boundary checks and modular validation | Ensures deterministic reliability |\n\n### 3. Key Takeaways\n- Master **${tTitle}** independently using the 8 interactive flashcards.\n- Verify comprehension with the 5-question Topic Practice Quiz before advancing.`;
+
+        const flashcards = [
+            { front: `What is the primary focus of ${tTitle}?`, back: `Within ${courseTitle}, ${tTitle} establishes structured rules and repeatable patterns for reliable outputs.`, tag: 'Concept' },
+            { front: `Why does ${tTitle} emphasize clear structure?`, back: `Explicit structure improves readability, automated validation, accessibility, and maintainability.`, tag: 'Architecture' },
+            { front: `What is Step 1 when applying ${tTitle}?`, back: `Define clear inputs, boundary constraints, and expected outputs before writing implementation logic.`, tag: 'Workflow' },
+            { front: `How do you avoid common pitfalls in ${tTitle}?`, back: `Test edge cases early, avoid implicit assumptions, and validate structured outputs explicitly.`, tag: 'Edge Cases' },
+            { front: `What benefit does modularity bring to ${tTitle}?`, back: `Modular boundaries isolate failures and let individual topics or components be tested cleanly.`, tag: 'Design' },
+            { front: `How is quality verified in ${tTitle}?`, back: `Through schema checks, peer review, and targeted scenario testing against real inputs.`, tag: 'Verification' },
+            { front: `How does ${tTitle} support production scale?`, back: `Predictable conventions minimize integration friction across teams and downstream tools.`, tag: 'Scale' },
+            { front: `What is the best study technique for ${tTitle}?`, back: `Combine active recall via flashcards with immediate self-testing in the topic quiz.`, tag: 'Mastery' }
+        ];
+
+        const quiz = [
+            {
+                question: `What is the core objective of "${tTitle}" in ${courseTitle}?`,
+                options: [
+                    'Applying structured conventions and predictable mechanics',
+                    'Skipping validation checks in favor of ad-hoc formatting',
+                    'Merging unrelated concerns into monolithic blocks',
+                    'Ignoring boundary cases during execution'
+                ],
+                answer: 'Applying structured conventions and predictable mechanics',
+                explanation: `${tTitle} centers on clean structure and reliable execution behavior.`
+            },
+            {
+                question: `Which practice most improves maintainability when implementing "${tTitle}"?`,
+                options: [
+                    'Modular separation with explicit semantic rules',
+                    'Undocumented hardcoded overrides',
+                    'Suppressing all runtime warnings',
+                    'Omitting schema verification'
+                ],
+                answer: 'Modular separation with explicit semantic rules',
+                explanation: 'Explicit modular boundaries isolate errors and simplify ongoing changes.'
+            },
+            {
+                question: `Why are edge-case validations critical inside "${tTitle}"?`,
+                options: [
+                    'They prevent silent failures from malformed inputs',
+                    'They increase memory overhead without improving accuracy',
+                    'They disable documentation checks',
+                    'They force manual intervention on every run'
+                ],
+                answer: 'They prevent silent failures from malformed inputs',
+                explanation: 'Early input validation catches anomalies before downstream steps fail.'
+            },
+            {
+                question: `How does a side-by-side comparison table help when studying "${tTitle}"?`,
+                options: [
+                    'It contrasts patterns, syntax, and operational impact concisely',
+                    'It removes technical depth from the curriculum',
+                    'It replaces practical examples with placeholders',
+                    'It prevents sequential progression'
+                ],
+                answer: 'It contrasts patterns, syntax, and operational impact concisely',
+                explanation: 'Comparison tables make trade-offs immediately scannable.'
+            },
+            {
+                question: `What is recommended before moving past "${tTitle}"?`,
+                options: [
+                    'Complete the 8 active-recall flashcards and 5-question topic quiz',
+                    'Skip all active recall exercises',
+                    'Clear completed topic progress',
+                    'Ignore incorrect explanation feedback'
+                ],
+                answer: 'Complete the 8 active-recall flashcards and 5-question topic quiz',
+                explanation: 'Validating mastery per topic reinforces retention while conserving API quota.'
+            }
+        ];
+
+        return {
+            course_title: courseTitle,
+            topic_title: tTitle,
+            topic_index: topicIdx1,
+            total_topics: totalTopics,
+            notes,
+            notes_source: 'offline_fallback',
+            flashcards,
+            quiz,
+            quiz_source: 'offline_fallback',
+            is_client_fallback: true
+        };
+    }
+
+    function _renderNextTopicFooter(preferredTab) {
+        const st = window._pragyaTopicState;
+        if (!st || !st.topics || !st.topics.length) return '';
+        const idx = st.activeIndex;
+        const total = st.topics.length;
+        const hasPrev = idx > 0;
+        const hasNext = idx + 1 < total;
+        const nextTopicObj = hasNext ? st.topics[idx + 1] : null;
+        const doneSet = _getDoneSet(st.sourceKey, st.syllabusVer, st.lang);
+        const allDone = doneSet.size >= total;
+        const prevBtn = `<button type="button" class="btn btn-outline-secondary btn-sm px-3" ${hasPrev ? `onclick="window.PragyaTopicEngine.prevTopic('${preferredTab}')"` : 'disabled'}>
+            <i class="fa-solid fa-arrow-left me-1"></i> Previous Topic
+        </button>`;
+
+        let nextLabelPrefix = 'Next Topic';
+        if (preferredTab === 'flashcards') nextLabelPrefix = 'Next Topic Flashcards';
+        if (preferredTab === 'quiz') nextLabelPrefix = 'Next Topic Quiz';
+
+        const nextBtn = hasNext
+            ? `<button type="button" class="btn btn-primary px-4 fw-semibold shadow-sm" onclick="window.PragyaTopicEngine.nextTopic('${preferredTab}')">
+                ${nextLabelPrefix}: ${_escapeHtml(nextTopicObj.title)} <i class="fa-solid fa-arrow-right ms-1"></i>
+               </button>`
+            : `<button type="button" class="btn ${allDone ? 'btn-success' : 'btn-outline-success'} px-4 fw-semibold shadow-sm" onclick="window.PragyaTopicEngine.markCurrentCompleted()">
+                <i class="fa-solid fa-circle-check me-1"></i> ${allDone ? `All ${total} Topics Completed` : 'Mark Final Topic Completed'}
+               </button>`;
+
+        return `
+        <div class="next-topic-cta-card">
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                ${prevBtn}
+                ${hasNext ? `<span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-1"><i class="fa-solid fa-bolt me-1"></i>Generates on click · Saves AI quota</span>` : ''}
+            </div>
+            <div>${nextBtn}</div>
+        </div>`;
+    }
+
+    function _renderStepper() {
+        const st = window._pragyaTopicState;
+        if (!st) return;
+        const track = document.getElementById('topicStepperTrack');
+        const badge = document.getElementById('topicProgressBadge');
+        const subtitle = document.getElementById('activeTopicSubtitle');
+        if (!track) return;
+
+        const doneSet = _getDoneSet(st.sourceKey, st.syllabusVer, st.lang);
+        const total = st.topics.length;
+        if (badge) {
+            badge.textContent = `Topic ${st.activeIndex + 1} of ${total} · ${doneSet.size}/${total} Completed`;
+        }
+        const activeObj = st.topics[st.activeIndex];
+        if (subtitle && activeObj) {
+            subtitle.textContent = activeObj.subtitle || activeObj.summary_hint || activeObj.title;
+        }
+
+        track.innerHTML = '';
+        st.topics.forEach((t, i) => {
+            const idx1 = i + 1;
+            const isActive = i === st.activeIndex;
+            const isDone = doneSet.has(idx1);
+
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = `topic-pill ${isActive ? 'active' : ''} ${isDone ? 'completed' : ''}`;
+            btn.title = (t.title || `Topic ${idx1}`).toString();
+            btn.addEventListener('click', () => window.PragyaTopicEngine.loadTopic(i));
+
+            const idxSpan = document.createElement('span');
+            idxSpan.className = 'topic-pill-index';
+            if (isDone && !isActive) {
+                idxSpan.innerHTML = '<i class="fa-solid fa-check"></i>';
+            } else {
+                idxSpan.textContent = String(idx1);
+            }
+
+            const titleSpan = document.createElement('span');
+            titleSpan.textContent = (t.title || `Topic ${idx1}`).toString();
+
+            btn.appendChild(idxSpan);
+            btn.appendChild(titleSpan);
+            track.appendChild(btn);
         });
 
-        clearTimeout(timeoutId);
-        if (!resp.ok) throw new Error('MCQ Generation Failed');
-        const rawData = await resp.json();
-        const mcqs = Array.isArray(rawData) ? rawData : (rawData.questions || []);
+        const activeEl = track.querySelector('.topic-pill.active');
+        if (activeEl && typeof activeEl.scrollIntoView === 'function') {
+            activeEl.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+        }
+    }
 
-        if (!mcqs || mcqs.length === 0) {
-            throw new Error('No MCQs returned');
+    function _renderNotesTab(content) {
+        const container = document.getElementById('studyNotesContainer');
+        if (!container) return;
+        const notesHtml = window.renderFormattedMarkdown(content.notes || '');
+        const footerHtml = _renderNextTopicFooter('notes');
+        container.innerHTML = `<div class="study-markdown-body">${notesHtml}</div>${footerHtml}`;
+
+        // Expose plain text cleanly to Voice Tutor & Pragya AI
+        const tmp = document.createElement('div');
+        tmp.innerHTML = notesHtml;
+        window._activeStudyNotes = (tmp.textContent || tmp.innerText || '').trim();
+    }
+
+    function _renderFlashcardDeck() {
+        const container = document.getElementById('flashcardDeckContainer');
+        const st = window._pragyaTopicState;
+        if (!container || !st || !st.currentContent) return;
+
+        const cards = Array.isArray(st.currentContent.flashcards) ? st.currentContent.flashcards : [];
+        if (!cards.length) {
+            container.innerHTML = `<div class="alert alert-warning">No flashcards available for this topic.</div>`;
+            return;
+        }
+
+        if (st.cardIdx >= cards.length) st.cardIdx = 0;
+        if (st.cardIdx < 0) st.cardIdx = cards.length - 1;
+        const card = cards[st.cardIdx];
+        const total = cards.length;
+        const masteryCount = Object.values(st.masteryMap || {}).filter(v => v === 'got_it').length;
+        const cardStatus = (st.masteryMap || {})[st.cardIdx] || '';
+
+        container.innerHTML = `
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+            <div>
+                <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-2 fs-6">Card ${st.cardIdx + 1} of ${total}</span>
+                <span class="badge bg-success-subtle text-success border border-success-subtle px-3 py-2 ms-2">${masteryCount} / ${total} Mastered</span>
+            </div>
+            <span class="small text-muted"><i class="fa-solid fa-keyboard me-1"></i> Click card or press <kbd>Space</kbd> to flip</span>
+        </div>
+
+        <div class="flashcard-scene mb-4" onclick="window.PragyaTopicEngine.flipCard()" role="button" tabindex="0" aria-label="Flip Flashcard">
+            <div class="flashcard-card ${st.isFlipped ? 'is-flipped' : ''}" id="activeFlashcardCard">
+                <div class="flashcard-face">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <span class="badge bg-dark-subtle text-dark">${_escapeHtml(card.tag || 'Concept')}</span>
+                        <span class="small text-muted fw-semibold">PROMPT · FRONT</span>
+                    </div>
+                    <div class="flashcard-prompt-text">${_escapeHtml(card.front)}</div>
+                    <div class="text-center small text-primary fw-semibold">
+                        <i class="fa-solid fa-rotate me-1"></i> Click to reveal explanation
+                    </div>
+                </div>
+                <div class="flashcard-face flashcard-face-back">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <span class="badge bg-primary">${_escapeHtml(card.tag || 'Answer')}</span>
+                        <span class="small text-primary fw-semibold">EXPLANATION · BACK</span>
+                    </div>
+                    <div class="flashcard-answer-text">${_escapeHtml(card.back)}</div>
+                    <div class="text-center small text-muted">
+                        Rate your recall below before moving to the next card
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="d-flex justify-content-center align-items-center flex-wrap gap-2 mb-3">
+            <button type="button" class="btn btn-outline-secondary btn-sm px-3" onclick="window.PragyaTopicEngine.prevCard()">
+                <i class="fa-solid fa-chevron-left me-1"></i> Previous
+            </button>
+            <button type="button" class="btn btn-primary btn-sm px-4" onclick="window.PragyaTopicEngine.flipCard()">
+                <i class="fa-solid fa-rotate me-1"></i> Flip Card
+            </button>
+            <button type="button" class="btn btn-outline-secondary btn-sm px-3" onclick="window.PragyaTopicEngine.nextCard()">
+                Next <i class="fa-solid fa-chevron-right ms-1"></i>
+            </button>
+        </div>
+
+        <div class="d-flex justify-content-center gap-2 mb-3">
+            <button type="button" class="btn btn-sm ${cardStatus === 'got_it' ? 'btn-success' : 'btn-outline-success'} px-3" onclick="window.PragyaTopicEngine.markCardMastery('got_it')">
+                <i class="fa-solid fa-check me-1"></i> Got It
+            </button>
+            <button type="button" class="btn btn-sm ${cardStatus === 'review' ? 'btn-warning' : 'btn-outline-warning'} px-3" onclick="window.PragyaTopicEngine.markCardMastery('review')">
+                <i class="fa-solid fa-rotate-left me-1"></i> Review Again
+            </button>
+        </div>
+        ${_renderNextTopicFooter('flashcards')}`;
+
+        const fcBadge = document.getElementById('flashcardCountBadge');
+        if (fcBadge) {
+            fcBadge.textContent = `${total}`;
+            fcBadge.classList.remove('d-none');
+        }
+    }
+
+    function _renderTopicQuiz(content) {
+        const container = document.getElementById('mcqContainer');
+        const summary = document.getElementById('mcq_score_summary');
+        if (summary) summary.classList.add('d-none');
+        if (!container) return;
+
+        const mcqs = Array.isArray(content.quiz) ? content.quiz : [];
+        if (!mcqs.length) {
+            container.innerHTML = `<div class="alert alert-warning">No quiz questions available for this topic.</div>`;
+            return;
         }
 
         window._mcqState = { total: mcqs.length, answered: 0, score: 0, mcqs };
+        const topicLabel = _escapeHtml(content.topic_title || 'Active Topic');
+        const quizSubEl = document.getElementById('quizSourceSubtitle');
+        if (quizSubEl) {
+            if (content.quiz_source === 'ai') {
+                quizSubEl.textContent = '5 calibrated questions synthesized from the active topic & source section.';
+            } else if (content.quiz_source === 'hybrid') {
+                quizSubEl.textContent = '5 questions combining AI topic synthesis with structured backup items.';
+            } else {
+                quizSubEl.textContent = '5 structured framework questions (offline topic fallback active).';
+            }
+        }
 
-        let mcqHtml = '';
-        mcqs.forEach((mcq, qi) => {
-            const optionsHtml = (mcq.options || []).map((opt, oi) => `
-                <div class="mcq-option p-3 border rounded mb-2 shadow-sm bg-white hover-overlay"
+        const blocksHtml = mcqs.map((mcq, qi) => {
+            const opts = Array.isArray(mcq.options) ? mcq.options : [];
+            const optsHtml = opts.map((opt, oi) => `
+                <button type="button"
+                     class="mcq-option btn w-100 text-start p-3 border rounded mb-2 shadow-sm bg-white"
                      id="mcq_${qi}_opt_${oi}"
-                     style="cursor:pointer; transition: all 0.2s;"
-                     onclick="window._answerMCQ(${qi}, ${oi}, '${(opt || '').replace(/'/g, "\\'")}', '${(mcq.correct_option || '').replace(/'/g, "\\'")}', '${(mcq.explanation || '').replace(/'/g, "\\'").replace(/\n/g, ' ')}')">
-                    ${opt}
-                </div>`).join('');
+                     onclick="window.PragyaTopicEngine.answerQuiz(${qi}, ${oi})">
+                    <div class="d-flex align-items-center">
+                        <span class="badge bg-light text-dark border me-3 fs-6">${String.fromCharCode(65 + oi)}</span>
+                        <span class="opt-text">${_escapeHtml(opt)}</span>
+                    </div>
+                </button>`).join('');
 
-            mcqHtml += `
-            <div class="mb-5 p-4 border rounded bg-light shadow-sm animate-fade-in" id="mcq_block_${qi}">
-                <h5 class="fw-semibold mb-3">Q${qi + 1}. ${mcq.question}</h5>
-                <div id="mcq_opts_${qi}">${optionsHtml}</div>
+            return `
+            <div class="mb-4 p-4 border rounded bg-light shadow-sm animate-fade-in" id="mcq_block_${qi}">
+                <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+                    <h5 class="fw-semibold mb-0">Q${qi + 1}. ${_escapeHtml(mcq.question)}</h5>
+                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle">${topicLabel} · ${qi + 1}/${mcqs.length}</span>
+                </div>
+                <div id="mcq_opts_${qi}">${optsHtml}</div>
                 <div id="mcq_exp_${qi}" class="alert alert-info mt-3 d-none shadow-sm border-0"></div>
             </div>`;
+        }).join('');
+
+        container.innerHTML = blocksHtml + _renderNextTopicFooter('quiz');
+        const qBadge = document.getElementById('quizBadge');
+        if (qBadge) qBadge.classList.remove('d-none');
+    }
+
+    function _bindKeyboard() {
+        if (_keyboardBound) return;
+        _keyboardBound = true;
+        document.addEventListener('keydown', (e) => {
+            const st = window._pragyaTopicState;
+            if (!st || !st.currentContent) return;
+            const fcPane = document.getElementById('flashcards-pane');
+            const isFcActive = fcPane && (fcPane.classList.contains('active') || fcPane.style.display === 'block');
+            if (!isFcActive) return;
+
+            const activeEl = document.activeElement;
+            const tag = (activeEl && activeEl.tagName) || '';
+            const isCardScene = activeEl && activeEl.classList && activeEl.classList.contains('flashcard-scene');
+            if (
+                tag === 'BUTTON' ||
+                tag === 'A' ||
+                tag === 'INPUT' ||
+                tag === 'TEXTAREA' ||
+                tag === 'SELECT' ||
+                (activeEl && activeEl.isContentEditable)
+            ) {
+                return;
+            }
+            if (e.code === 'Space' && (isCardScene || activeEl === document.body || fcPane.contains(activeEl))) {
+                e.preventDefault();
+                window.PragyaTopicEngine.flipCard();
+            } else if (e.code === 'ArrowRight') {
+                window.PragyaTopicEngine.nextCard();
+            } else if (e.code === 'ArrowLeft') {
+                window.PragyaTopicEngine.prevCard();
+            }
+        });
+    }
+
+    async function init(opts) {
+        _bindKeyboard();
+        const courseTitle = opts.courseTitle || 'Core Competency Foundations';
+        const pdfText = opts.pdfText || '';
+        const lang = opts.language || localStorage.getItem('selected_language') || 'en';
+        const namespace = opts.sourceNamespace || (opts.mode === 'knowledge-hub' ? 'doc' : 'course');
+        const sourceIdentity = opts.sourceIdentity || courseTitle;
+        const sourceKey = _slugify(`${namespace}:${sourceIdentity}`);
+
+        let topics = Array.isArray(opts.topics) && opts.topics.length ? opts.topics : null;
+        let usedOfflineSyllabus = false;
+
+        if (!topics) {
+            try {
+                const cachedSyl = localStorage.getItem(_syllabusKey(sourceKey, lang));
+                if (cachedSyl) {
+                    const parsedSyl = JSON.parse(cachedSyl);
+                    if (Array.isArray(parsedSyl) && parsedSyl.length >= 3) topics = parsedSyl;
+                }
+            } catch (_) {}
+        }
+
+        if (!topics) {
+            const stepperTrack = document.getElementById('topicStepperTrack');
+            if (stepperTrack) {
+                stepperTrack.innerHTML = `<div class="text-muted small py-2"><i class="fa-solid fa-spinner fa-spin me-2"></i>Building topic roadmap...</div>`;
+            }
+            try {
+                const controller = new AbortController();
+                const tid = setTimeout(() => controller.abort(), 22000);
+                const resp = await fetch(`${BACKEND}/syllabus`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ course_title: courseTitle, topic: courseTitle, pdf_text: pdfText.slice(0, 6000), language: lang }),
+                    signal: controller.signal
+                });
+                clearTimeout(tid);
+                if (resp.ok) {
+                    const data = await resp.json();
+                    if (Array.isArray(data.topics) && data.topics.length) {
+                        topics = data.topics;
+                        usedOfflineSyllabus = data.status === 'fallback';
+                    }
+                }
+            } catch (e) {
+                console.warn('[PragyaTopicEngine] Syllabus fallback engaged:', e.message);
+            }
+        }
+
+        if (!topics || !topics.length) {
+            topics = _localSyllabusFallback(courseTitle, pdfText, lang);
+            usedOfflineSyllabus = true;
+        }
+
+        if (!usedOfflineSyllabus) {
+            try {
+                localStorage.setItem(_syllabusKey(sourceKey, lang), JSON.stringify(topics));
+            } catch (_) {}
+        }
+
+        const syllabusVer = _slugify(topics.map(t => (t && t.title) || '').join('|'));
+
+        window._pragyaTopicState = {
+            courseTitle,
+            sourceKey,
+            syllabusVer,
+            topics,
+            activeIndex: 0,
+            lang,
+            pdfText,
+            currentContent: null,
+            cardIdx: 0,
+            isFlipped: false,
+            masteryMap: {}
+        };
+
+        await loadTopic(0, false, 'notes');
+    }
+
+    async function loadTopic(idx, forceRefresh = false, targetTab = null) {
+        const st = window._pragyaTopicState;
+        if (!st || !st.topics || !st.topics.length) return;
+
+        const reqId = ++_loadSeq;
+        const safeIdx = Math.max(0, Math.min(idx, st.topics.length - 1));
+        st.activeIndex = safeIdx;
+        st.currentContent = null;
+        st.cardIdx = 0;
+        st.isFlipped = false;
+        st.masteryMap = {};
+        window._activeStudyNotes = '';
+        window._mcqState = null;
+
+        const oldSummary = document.getElementById('mcq_score_summary');
+        if (oldSummary) oldSummary.classList.add('d-none');
+        const oldQuizBadge = document.getElementById('quizBadge');
+        if (oldQuizBadge) oldQuizBadge.classList.add('d-none');
+        const oldFcBadge = document.getElementById('flashcardCountBadge');
+        if (oldFcBadge) oldFcBadge.classList.add('d-none');
+
+        if (typeof window.stopVoiceTutor === 'function') window.stopVoiceTutor();
+        _renderStepper();
+        if (targetTab) switchTab(targetTab);
+
+        const topicObj = st.topics[safeIdx];
+        const idx1 = safeIdx + 1;
+        const total = st.topics.length;
+        const cKey = _contentKey(st.sourceKey, st.syllabusVer, topicObj.title, idx1, st.lang);
+
+        let content = null;
+        if (!forceRefresh) {
+            try {
+                const rawCached = localStorage.getItem(cKey);
+                if (rawCached) {
+                    const parsed = JSON.parse(rawCached);
+                    if (parsed && !parsed.is_client_fallback && parsed.notes && Array.isArray(parsed.flashcards) && Array.isArray(parsed.quiz)) {
+                        content = parsed;
+                    }
+                }
+            } catch (_) {}
+        }
+
+        if (!content) {
+            const notesEl = document.getElementById('studyNotesContainer');
+            const fcEl = document.getElementById('flashcardDeckContainer');
+            const quizEl = document.getElementById('mcqContainer');
+            const loadingHtml = `<div class="text-center p-5 text-muted">
+                <i class="fa-solid fa-spinner fa-spin fa-2x text-primary mb-3"></i>
+                <h5 class="fw-bold text-navy mb-1">Synthesizing Topic ${idx1}: ${_escapeHtml(topicObj.title)}</h5>
+                <p class="small mb-0">Generating deep notes, 8 flashcards, and 5 calibrated quiz questions...</p>
+            </div>`;
+            if (notesEl) notesEl.innerHTML = loadingHtml;
+            if (fcEl) fcEl.innerHTML = loadingHtml;
+            if (quizEl) quizEl.innerHTML = loadingHtml;
+
+            try {
+                const controller = new AbortController();
+                const tid = setTimeout(() => controller.abort(), 25000);
+                const resp = await fetch(`${BACKEND}/topic_content`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        course_title: st.courseTitle,
+                        topic_title: topicObj.title,
+                        topic_index: idx1,
+                        total_topics: total,
+                        pdf_chunk: (topicObj.text_chunk || st.pdfText.slice(safeIdx * 4500, (safeIdx + 1) * 4500) || '').slice(0, 6000),
+                        language: st.lang,
+                        mode: 'all'
+                    }),
+                    signal: controller.signal
+                });
+                clearTimeout(tid);
+                if (resp.ok) {
+                    const data = await resp.json();
+                    if (data && data.notes) content = data;
+                }
+            } catch (e) {
+                console.warn('[PragyaTopicEngine] Topic fetch fallback engaged:', e.message);
+            }
+        }
+
+        // Ignore superseded request before mutating cache or UI
+        if (reqId !== _loadSeq || window._pragyaTopicState !== st) return;
+
+        if (!content) {
+            content = _localTopicContentFallback(st.courseTitle, topicObj, idx1, total, st.lang);
+        }
+
+        if (!content.is_client_fallback) {
+            try {
+                localStorage.setItem(cKey, JSON.stringify(content));
+            } catch (_) {}
+        }
+
+        st.currentContent = content;
+        _renderStepper();
+        _renderNotesTab(content);
+        _renderFlashcardDeck();
+        _renderTopicQuiz(content);
+    }
+
+    function switchTab(tab) {
+        const tabs = ['notes', 'flashcards', 'quiz'];
+        tabs.forEach((t) => {
+            const btn = document.getElementById(`${t}-tab`);
+            const pane = document.getElementById(`${t}-pane`);
+            const active = t === tab;
+            if (btn) {
+                btn.classList.toggle('active', active);
+                btn.setAttribute('aria-selected', active ? 'true' : 'false');
+            }
+            if (pane) {
+                pane.classList.toggle('show', active);
+                pane.classList.toggle('active', active);
+                pane.style.setProperty('display', active ? 'block' : 'none', 'important');
+            }
+        });
+    }
+
+    function nextTopic(preferredTab = 'notes') {
+        const st = window._pragyaTopicState;
+        if (!st) return;
+        _markDone(st.sourceKey, st.syllabusVer, st.lang, st.activeIndex + 1);
+        if (st.activeIndex + 1 < st.topics.length) {
+            loadTopic(st.activeIndex + 1, false, preferredTab);
+            const stepper = document.getElementById('topicStepperWrapper');
+            if (stepper) stepper.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+    }
+
+    function prevTopic(preferredTab = 'notes') {
+        const st = window._pragyaTopicState;
+        if (!st || st.activeIndex <= 0) return;
+        loadTopic(st.activeIndex - 1, false, preferredTab);
+    }
+
+    function markCurrentCompleted() {
+        const st = window._pragyaTopicState;
+        if (!st) return;
+        _markDone(st.sourceKey, st.syllabusVer, st.lang, st.activeIndex + 1);
+        const doneSet = _getDoneSet(st.sourceKey, st.syllabusVer, st.lang);
+        _renderStepper();
+        const allDone = doneSet.size >= st.topics.length;
+        if (typeof Swal !== 'undefined') {
+            if (allDone) {
+                Swal.fire('Completed!', `You finished all ${st.topics.length} topics in ${st.courseTitle}.`, 'success');
+            } else {
+                Swal.fire('Topic Saved', `Marked Topic ${st.activeIndex + 1} complete (${doneSet.size}/${st.topics.length} done).`, 'info');
+            }
+        }
+    }
+
+    function flipCard() {
+        const st = window._pragyaTopicState;
+        if (!st || !st.currentContent) return;
+        st.isFlipped = !st.isFlipped;
+        const cardEl = document.getElementById('activeFlashcardCard');
+        if (cardEl) cardEl.classList.toggle('is-flipped', st.isFlipped);
+    }
+
+    function nextCard() {
+        const st = window._pragyaTopicState;
+        if (!st || !st.currentContent) return;
+        const total = (st.currentContent.flashcards || []).length || 1;
+        st.cardIdx = (st.cardIdx + 1) % total;
+        st.isFlipped = false;
+        _renderFlashcardDeck();
+    }
+
+    function prevCard() {
+        const st = window._pragyaTopicState;
+        if (!st || !st.currentContent) return;
+        const total = (st.currentContent.flashcards || []).length || 1;
+        st.cardIdx = (st.cardIdx - 1 + total) % total;
+        st.isFlipped = false;
+        _renderFlashcardDeck();
+    }
+
+    function markCardMastery(status) {
+        const st = window._pragyaTopicState;
+        if (!st || !st.currentContent) return;
+        st.masteryMap[st.cardIdx] = status;
+        const cards = st.currentContent.flashcards || [];
+        const masteredCount = Object.values(st.masteryMap).filter(v => v === 'got_it').length;
+        if (cards.length > 0 && masteredCount >= cards.length) {
+            _markDone(st.sourceKey, st.syllabusVer, st.lang, st.activeIndex + 1);
+            _renderStepper();
+        }
+        const total = cards.length || 1;
+        if (st.cardIdx + 1 < total) {
+            st.cardIdx += 1;
+            st.isFlipped = false;
+        }
+        _renderFlashcardDeck();
+    }
+
+    function answerQuiz(qi, oi) {
+        const st = window._pragyaTopicState;
+        const optsContainer = document.getElementById(`mcq_opts_${qi}`);
+        if (!optsContainer || optsContainer.dataset.answered || !st || !st.currentContent) return;
+        optsContainer.dataset.answered = '1';
+
+        const mcq = st.currentContent.quiz[qi];
+        if (!mcq) return;
+        const opts = Array.isArray(mcq.options) ? mcq.options : [];
+        const cleanCor = (mcq.correct_option || mcq.answer || '').toString().trim().toLowerCase();
+        const correctIdx = opts.findIndex(o => (o || '').toString().trim().toLowerCase() === cleanCor);
+        const isCorrect = correctIdx !== -1 && oi === correctIdx;
+
+        if (isCorrect) window._mcqState.score += 1;
+        window._mcqState.answered += 1;
+
+        optsContainer.querySelectorAll('.mcq-option').forEach((el, elIdx) => {
+            el.disabled = true;
+            if (elIdx === correctIdx) {
+                el.classList.remove('bg-white');
+                el.classList.add('bg-success', 'text-white', 'border-success', 'fw-bold');
+                el.insertAdjacentHTML('beforeend', ' <i class="fa-solid fa-circle-check float-end fs-5 mt-1"></i>');
+            } else if (elIdx === oi && !isCorrect) {
+                el.classList.remove('bg-white');
+                el.classList.add('bg-danger', 'text-white', 'border-danger');
+                el.insertAdjacentHTML('beforeend', ' <i class="fa-solid fa-circle-xmark float-end fs-5 mt-1"></i>');
+            }
         });
 
-        container.innerHTML = mcqHtml;
-    } catch (err) {
-        console.error(err);
-        if (err.name === 'AbortError') {
-            container.innerHTML = `<div class="alert alert-danger">Timeout. The server took too long to generate practice questions.</div>`;
-        } else {
-            container.innerHTML = `<div class="alert alert-danger">Failed to generate practice assessment. Please try again.</div>`;
+        const expBox = document.getElementById(`mcq_exp_${qi}`);
+        if (expBox) {
+            expBox.classList.remove('d-none');
+            expBox.innerHTML = `<i class="fa-solid fa-circle-info me-2 fs-5 float-start text-primary"></i>
+                                <div><strong>Explanation:</strong><br>${_escapeHtml(mcq.explanation || 'Grounded in topic notes.')}</div>`;
         }
-    } finally {
-        btn.disabled = false;
-        btn.innerHTML = `Regenerate Assessment <i class="fa-solid fa-rotate-right ms-1"></i>`;
-    }
-};
 
-window._answerMCQ = function (qi, oi, selected, correct, explanation) {
-    const optsContainer = document.getElementById(`mcq_opts_${qi}`);
-    if (!optsContainer || optsContainer.dataset.answered) return; // prevent re-answer
-    optsContainer.dataset.answered = '1';
-
-    const isCorrect = selected === correct;
-    if (isCorrect) window._mcqState.score += 1;
-    window._mcqState.answered += 1;
-
-    // Colour all options
-    optsContainer.querySelectorAll('.mcq-option').forEach(el => {
-        el.style.pointerEvents = 'none';
-        if (el.textContent.trim() === correct) {
-            el.classList.remove('bg-white');
-            el.classList.add('bg-success', 'text-white', 'border-success', 'fw-bold');
-            el.innerHTML += ' <i class="fa-solid fa-circle-check float-end fs-5 mt-1"></i>';
-        } else if (el.textContent.trim().startsWith(selected) && !isCorrect) {
-            el.classList.remove('bg-white');
-            el.classList.add('bg-danger', 'text-white', 'border-danger');
-            el.innerHTML += ' <i class="fa-solid fa-circle-xmark float-end fs-5 mt-1"></i>';
-        }
-    });
-
-    // Show explanation
-    const expBox = document.getElementById(`mcq_exp_${qi}`);
-    if (expBox) {
-        expBox.classList.remove('d-none');
-        expBox.innerHTML = `<i class="fa-solid fa-circle-info me-2 fs-5 float-start"></i> 
-                            <div><strong>Explanation:</strong><br>${explanation}</div>`;
-    }
-
-    // Show score summary when all answered
-    if (window._mcqState.answered === window._mcqState.total) {
-        const summary = document.getElementById('mcq_score_summary');
-        if (summary) {
-            summary.classList.remove('d-none');
-            const pct = Math.round((window._mcqState.score / window._mcqState.total) * 100);
-            let msg = pct >= 70 ? 'Excellent work!' : 'Keep practicing!';
-            summary.innerHTML = `
-                <i class="fa-solid fa-trophy text-warning fs-3 mb-2"></i><br>
-                Assessment Complete!<br>
-                Your Score: ${window._mcqState.score} / ${window._mcqState.total} (${pct}%)<br>
-                <small>${msg}</small>
-            `;
-            // Scroll to summary
-            summary.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        if (window._mcqState.answered === window._mcqState.total) {
+            _markDone(st.sourceKey, st.syllabusVer, st.lang, st.activeIndex + 1);
+            _renderStepper();
+            const summary = document.getElementById('mcq_score_summary');
+            if (summary) {
+                summary.classList.remove('d-none');
+                const pct = Math.round((window._mcqState.score / window._mcqState.total) * 100);
+                const msg = pct >= 70 ? 'Strong mastery of this topic!' : 'Review the topic flashcards and retake.';
+                const hasNext = st.activeIndex + 1 < st.topics.length;
+                const nextTitle = hasNext ? _escapeHtml(st.topics[st.activeIndex + 1].title) : '';
+                summary.innerHTML = `
+                    <div class="py-2">
+                        <i class="fa-solid fa-trophy text-warning fa-2x mb-2"></i>
+                        <h4 class="fw-bold mb-1">Topic ${st.activeIndex + 1} Quiz Complete!</h4>
+                        <p class="fs-5 fw-semibold text-primary mb-2">Score: ${window._mcqState.score} / ${window._mcqState.total} (${pct}%)</p>
+                        <p class="text-muted small mb-3">${msg}</p>
+                        <div class="d-flex justify-content-center gap-2 flex-wrap">
+                            <button type="button" class="btn btn-outline-primary btn-sm px-3" onclick="window.PragyaTopicEngine.retakeQuiz()">
+                                <i class="fa-solid fa-rotate-right me-1"></i> Retake Topic Quiz
+                            </button>
+                            ${hasNext ? `<button type="button" class="btn btn-primary btn-sm px-3" onclick="window.PragyaTopicEngine.nextTopic('quiz')">
+                                Next Topic Quiz: ${nextTitle} <i class="fa-solid fa-arrow-right ms-1"></i>
+                            </button>` : ''}
+                        </div>
+                    </div>`;
+                summary.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
         }
     }
-};
+
+    function retakeQuiz() {
+        const st = window._pragyaTopicState;
+        if (st && st.currentContent) _renderTopicQuiz(st.currentContent);
+    }
+
+    return {
+        init,
+        loadTopic,
+        switchTab,
+        nextTopic,
+        prevTopic,
+        markCurrentCompleted,
+        flipCard,
+        nextCard,
+        prevCard,
+        markCardMastery,
+        answerQuiz,
+        retakeQuiz
+    };
+})();
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 function _defaultPathway(topic) {
@@ -1221,20 +1928,20 @@ function _getFallbackQuestions(topic) {
 
 
 // ─── Pragya AI Real-Time Assistant ──────────────────────────────────────────
-window.sendPragyaQuery = async function() {
+window.sendPragyaQuery = async function () {
     const inputEl = document.getElementById('pragyaChatInput');
     const query = inputEl.value.trim();
     if (!query) return;
 
     const historyEl = document.getElementById('pragyaChatHistory');
-    
+
     // Add User Message
     const userMsg = document.createElement('div');
     userMsg.className = 'mb-3 text-end animate-fade-in';
-    userMsg.innerHTML = `<div class="d-inline-block bg-primary text-white p-2 rounded shadow-sm text-start" style="max-width: 85%; font-size: 0.9rem;">${query}</div>`;
+    userMsg.innerHTML = `<div class="d-inline-block bg-primary text-white p-2 rounded shadow-sm text-start" style="max-width: 85%; font-size: 0.9rem;">${_escapeHtml(query)}</div>`;
     historyEl.appendChild(userMsg);
     inputEl.value = '';
-    
+
     // Scroll to bottom
     historyEl.scrollTop = historyEl.scrollHeight;
 
@@ -1256,27 +1963,21 @@ window.sendPragyaQuery = async function() {
         const resp = await fetch(`${BACKEND}/pragya_chat`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ 
-                course_title: courseTitle, 
-                context_notes: contextNotes, 
+            body: JSON.stringify({
+                course_title: courseTitle,
+                context_notes: contextNotes,
                 query: query,
                 language: lang
             })
         });
-        
+
         if (!resp.ok) throw new Error('API Error');
         const data = await resp.json();
-        
-        // Use marked.js if available, otherwise just use text
+
         const answerText = data.response || data.reply || '';
-        let formattedReply = answerText;
-        if (typeof marked !== 'undefined') {
-            formattedReply = marked.parse(answerText);
-        } else {
-            formattedReply = answerText.replace(/\n/g, '<br>');
-        }
-        
-        aiMsg.innerHTML = `<div class="d-inline-block bg-white border p-2 rounded shadow-sm" style="max-width: 95%; font-size: 0.9rem;">${formattedReply}</div>`;
+        const formattedReply = window.renderFormattedMarkdown(answerText);
+
+        aiMsg.innerHTML = `<div class="d-inline-block bg-white border p-2 rounded shadow-sm study-markdown-body" style="max-width: 95%; font-size: 0.9rem;">${formattedReply}</div>`;
     } catch (e) {
         aiMsg.innerHTML = `<div class="d-inline-block bg-white border border-danger text-danger p-2 rounded shadow-sm" style="max-width: 85%; font-size: 0.9rem;">
             <i class="fa-solid fa-circle-exclamation me-1"></i> Failed to connect to Pragya AI.
@@ -1286,7 +1987,7 @@ window.sendPragyaQuery = async function() {
 };
 
 // ─── Skill Gaps ────────────────────────────────────────────────────────────────
-window.renderSkillGaps = function() {
+window.renderSkillGaps = function () {
     const container = document.getElementById('skillBarsContainer');
     if (!container) return;
 
@@ -1341,7 +2042,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (window.location.pathname.includes('dashboard.html')) {
         window.renderCoursePathway();
     }
-    
+
     // Render Skill Gaps if container exists
     if (document.getElementById('skillBarsContainer')) {
         window.renderSkillGaps();

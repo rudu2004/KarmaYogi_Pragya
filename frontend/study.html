@@ -51,7 +51,8 @@
         <!-- Sidebar -->
         <nav class="sidebar">
             <div class="sidebar-header d-flex align-items-center gap-2 py-3 px-3">
-                <img src="./logo.png" alt="Karmayogi Pragya Logo" style="height: 36px; width: auto; object-fit: contain;">
+                <img src="./logo.png" alt="Karmayogi Pragya Logo"
+                    style="height: 36px; width: auto; object-fit: contain;">
                 <h4 class="mb-0 text-white fw-bold fs-5">Karmayogi Pragya</h4>
             </div>
             <div class="sidebar-nav">
@@ -80,7 +81,8 @@
         <!-- Main Content -->
         <div class="main-content">
             <div class="topbar">
-                <button class="mobile-nav-toggle" type="button" onclick="toggleMobileSidebar()" aria-label="Toggle Menu">
+                <button class="mobile-nav-toggle" type="button" onclick="toggleMobileSidebar()"
+                    aria-label="Toggle Menu">
                     <i class="fa-solid fa-bars"></i>
                 </button>
                 <div class="ms-auto">
@@ -90,99 +92,142 @@
                 </div>
             </div>
 
-            <div class="d-flex justify-content-between align-items-center mb-4 animate-fade-in">
+            <div class="d-flex justify-content-between align-items-center mb-3 animate-fade-in flex-wrap gap-2">
                 <h2><i class="fa-solid fa-book-open me-2 text-primary"></i> <span id="courseTitleDisplay">Loading
                         Course...</span></h2>
                 <div>
-                    <button class="btn btn-outline-secondary me-2" onclick="window.location.href='dashboard.html'">
+                    <button class="btn btn-outline-secondary btn-sm" onclick="window.location.href='dashboard.html'">
                         <i class="fa-solid fa-arrow-left me-1"></i> Back to Dashboard
                     </button>
                 </div>
             </div>
 
-            <div class="row animate-slide-up">
-                <!-- Study Notes Section -->
-                <div class="col-lg-8 mb-4">
-                    <div class="card card-karmayogi h-100">
-                        <div class="card-body">
-                            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4 audio-toolbar-sticky p-2 rounded border">
-                                <h4 class="card-title fw-bold mb-0 ms-1"><i
-                                        class="fa-solid fa-file-lines me-2 text-primary"></i> Study Notes</h4>
-                                <div
-                                    class="audio-toolbar bg-white p-2 rounded border d-flex align-items-center gap-2 shadow-sm">
-                                    <span class="small fw-semibold text-muted me-1"><i
-                                            class="fa-solid fa-headphones text-primary me-1"></i> Voice Tutor</span>
-                                    <div class="soundwave-visualizer me-1" id="voiceSoundWave">
-                                        <div class="soundwave-bar"></div>
-                                        <div class="soundwave-bar"></div>
-                                        <div class="soundwave-bar"></div>
-                                        <div class="soundwave-bar"></div>
-                                        <div class="soundwave-bar"></div>
-                                    </div>
-                                    <button class="btn btn-sm btn-outline-success rounded-circle" id="btnPlayVoice"
-                                        onclick="window.playVoiceTutor()" title="Play">
-                                        <i class="fa-solid fa-play"></i>
-                                    </button>
-                                    <button class="btn btn-sm btn-outline-warning rounded-circle" id="btnPauseVoice"
-                                        onclick="window.pauseVoiceTutor()" title="Pause">
-                                        <i class="fa-solid fa-pause"></i>
-                                    </button>
-                                    <button class="btn btn-sm btn-outline-danger rounded-circle" id="btnStopVoice"
-                                        onclick="window.stopVoiceTutor()" title="Stop">
-                                        <i class="fa-solid fa-stop"></i>
-                                    </button>
-                                    <select class="form-select form-select-sm ms-2" id="voiceSpeedSelect"
-                                        style="width: 80px;" onchange="window.changeVoiceSpeed(this.value)">
-                                        <option value="0.8">0.8x</option>
-                                        <option value="1.0" selected>1.0x</option>
-                                        <option value="1.2">1.2x</option>
-                                    </select>
-                                </div>
-                            </div>
-                            <div id="studyNotesContainer" class="study-markdown-body">
-                                <!-- Notes injected here -->
-                                <div class="text-center p-5 text-muted">
-                                    <i class="fa-solid fa-spinner fa-spin fa-2x mb-3"></i>
-                                    <p>Loading comprehensive study notes...</p>
-                                </div>
-                            </div>
-                        </div>
+            <!-- Interactive Topic Syllabus Stepper -->
+            <div class="topic-stepper-wrapper mb-4 animate-fade-in" id="topicStepperWrapper">
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                    <div>
+                        <span class="small fw-bold text-uppercase text-muted letter-spacing-1">
+                            <i class="fa-solid fa-layer-group text-primary me-1"></i> Progressive Topic Roadmap
+                        </span>
+                        <div class="small text-muted" id="activeTopicSubtitle">Initializing curriculum topics...</div>
                     </div>
+                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-2" id="topicProgressBadge">
+                        Topic 1 · Loading...
+                    </span>
                 </div>
-
-                <!-- Tools & Assessment Section -->
-                <div class="col-lg-4 mb-4">
-
-
-                    <!-- Generate Assessment Button -->
-                    <div class="card card-karmayogi bg-light">
-                        <div class="card-body text-center">
-                            <h5 class="card-title fw-bold mb-3"><i
-                                    class="fa-solid fa-clipboard-question me-2 text-warning"></i> Practice Assessment
-                            </h5>
-                            <p class="text-muted small">Test your knowledge based on the study notes or uploaded manual.
-                            </p>
-                            <button class="btn btn-primary w-100" onclick="generateStudyMCQs()" id="btnGenerateMCQ">
-                                Generate Assessment <i class="fa-solid fa-wand-magic-sparkles ms-1"></i>
-                            </button>
-                        </div>
-                    </div>
+                <div class="topic-stepper-track" id="topicStepperTrack">
+                    <div class="text-muted small py-2"><i class="fa-solid fa-spinner fa-spin me-2"></i>Building topic outline...</div>
                 </div>
             </div>
 
-            <!-- MCQ Container -->
-            <div class="row mt-4 d-none" id="mcqSection">
-                <div class="col-12">
-                    <div class="card card-karmayogi">
-                        <div class="card-body">
-                            <h4 class="card-title fw-bold mb-4"><i
-                                    class="fa-solid fa-circle-question me-2 text-primary"></i> Interactive Assessment
-                            </h4>
-                            <div id="mcqContainer">
-                                <!-- MCQs injected here -->
+            <!-- 3-Tab Topic Learning Workspace -->
+            <div class="animate-slide-up">
+                <ul class="nav nav-tabs mb-3" id="studyTopicTabs" role="tablist">
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link active fw-bold" id="notes-tab"
+                            onclick="window.PragyaTopicEngine.switchTab('notes')" type="button" role="tab" aria-selected="true">
+                            <i class="fa-solid fa-book-open me-2"></i>Topic Study Notes
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link fw-bold" id="flashcards-tab"
+                            onclick="window.PragyaTopicEngine.switchTab('flashcards')" type="button" role="tab" aria-selected="false">
+                            <i class="fa-solid fa-clone me-2"></i>Topic Flashcards
+                            <span id="flashcardCountBadge" class="badge bg-primary ms-1 d-none">8</span>
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link fw-bold" id="quiz-tab"
+                            onclick="window.PragyaTopicEngine.switchTab('quiz')" type="button" role="tab" aria-selected="false">
+                            <i class="fa-solid fa-clipboard-question me-2"></i>Topic Practice Quiz
+                            <span id="quizBadge" class="badge bg-success ms-1 d-none"><i class="fa-solid fa-check me-1"></i>Ready</span>
+                        </button>
+                    </li>
+                </ul>
+
+                <div class="tab-content" id="studyTopicTabsContent">
+                    <!-- Tab 1: Topic Study Notes -->
+                    <div class="tab-pane fade show active" id="notes-pane" role="tabpanel" style="display: block;">
+                        <div class="card card-karmayogi">
+                            <div class="card-body">
+                                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4 audio-toolbar-sticky p-2 rounded border">
+                                    <h4 class="card-title fw-bold mb-0 ms-1">
+                                        <i class="fa-solid fa-file-lines me-2 text-primary"></i> Topic Notes & Frameworks
+                                    </h4>
+                                    <div class="audio-toolbar bg-white p-2 rounded border d-flex align-items-center gap-2 shadow-sm">
+                                        <span class="small fw-semibold text-muted me-1">
+                                            <i class="fa-solid fa-headphones text-primary me-1"></i> Listen to Topic
+                                        </span>
+                                        <div class="soundwave-visualizer me-1" id="voiceSoundWave">
+                                            <div class="soundwave-bar"></div>
+                                            <div class="soundwave-bar"></div>
+                                            <div class="soundwave-bar"></div>
+                                            <div class="soundwave-bar"></div>
+                                            <div class="soundwave-bar"></div>
+                                        </div>
+                                        <button class="btn btn-sm btn-outline-success rounded-circle" id="btnPlayVoice"
+                                            onclick="window.playVoiceTutor()" title="Play">
+                                            <i class="fa-solid fa-play"></i>
+                                        </button>
+                                        <button class="btn btn-sm btn-outline-warning rounded-circle" id="btnPauseVoice"
+                                            onclick="window.pauseVoiceTutor()" title="Pause">
+                                            <i class="fa-solid fa-pause"></i>
+                                        </button>
+                                        <button class="btn btn-sm btn-outline-danger rounded-circle" id="btnStopVoice"
+                                            onclick="window.stopVoiceTutor()" title="Stop">
+                                            <i class="fa-solid fa-stop"></i>
+                                        </button>
+                                        <select class="form-select form-select-sm ms-2" id="voiceSpeedSelect"
+                                            style="width: 80px;" onchange="window.changeVoiceSpeed(this.value)">
+                                            <option value="0.8">0.8x</option>
+                                            <option value="1.0" selected>1.0x</option>
+                                            <option value="1.2">1.2x</option>
+                                        </select>
+                                    </div>
+                                </div>
+                                <div id="studyNotesContainer" class="study-markdown-body">
+                                    <div class="text-center p-5 text-muted">
+                                        <i class="fa-solid fa-spinner fa-spin fa-2x mb-3"></i>
+                                        <p>Loading topic study notes...</p>
+                                    </div>
+                                </div>
                             </div>
-                            <div id="mcq_score_summary"
-                                class="alert alert-success d-none fw-semibold mt-4 fs-5 text-center shadow-sm"></div>
+                        </div>
+                    </div>
+
+                    <!-- Tab 2: Topic Flashcards (Interactive 3D Flip Deck) -->
+                    <div class="tab-pane fade" id="flashcards-pane" role="tabpanel" style="display: none;">
+                        <div class="card card-karmayogi">
+                            <div class="card-body p-4">
+                                <div id="flashcardDeckContainer">
+                                    <div class="text-center p-5 text-muted">
+                                        <i class="fa-solid fa-clone fa-2x text-primary mb-2"></i>
+                                        <p>Active-recall flashcards load automatically with the active topic.</p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Tab 3: Topic Practice Quiz -->
+                    <div class="tab-pane fade" id="quiz-pane" role="tabpanel" style="display: none;">
+                        <div class="card card-karmayogi">
+                            <div class="card-body p-4">
+                                <div class="d-flex justify-content-between align-items-center mb-4 pb-3 border-bottom flex-wrap gap-2">
+                                    <div>
+                                        <h4 class="fw-bold mb-1 text-navy">
+                                            <i class="fa-solid fa-circle-question text-primary me-2"></i>Topic Practice Assessment
+                                        </h4>
+                                        <p class="text-muted small mb-0" id="quizSourceSubtitle">5 calibrated questions testing the active topic only.</p>
+                                    </div>
+                                    <button class="btn btn-outline-primary btn-sm px-3"
+                                        onclick="window.PragyaTopicEngine.loadTopic(window._pragyaTopicState ? window._pragyaTopicState.activeIndex : 0, true, 'quiz')">
+                                        <i class="fa-solid fa-rotate-right me-1"></i> Regenerate Topic
+                                    </button>
+                                </div>
+                                <div id="mcqContainer"></div>
+                                <div id="mcq_score_summary" class="alert alert-success d-none fw-semibold mt-4 text-center shadow-sm"></div>
+                            </div>
                         </div>
                     </div>
                 </div>
