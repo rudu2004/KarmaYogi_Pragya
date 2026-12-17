@@ -883,3 +883,73 @@ h1, h2, h3, h4, h5, h6 {
         font-size: 1.05rem;
     }
 }
+
+/* ─── Skeleton Shimmer Loaders & Smooth Transitions ─── */
+@keyframes shimmer {
+    0% { background-position: -480px 0; }
+    100% { background-position: 480px 0; }
+}
+
+.skeleton-block,
+.skeleton-card {
+    background: linear-gradient(90deg, #E2E8F0 25%, #F1F5F9 50%, #E2E8F0 75%);
+    background-size: 960px 100%;
+    animation: shimmer 1.35s ease-in-out infinite;
+    border-radius: 10px;
+}
+
+.skeleton-line {
+    height: 14px;
+    border-radius: 6px;
+}
+
+.skeleton-pill {
+    display: inline-block;
+    width: 148px;
+    height: 44px;
+    border-radius: 12px;
+    flex-shrink: 0;
+}
+
+#studyNotesContainer,
+#flashcardDeckContainer,
+#mcqContainer,
+#quizContainer {
+    min-height: 280px;
+}
+
+#quizProgressBar {
+    transition: width 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.tab-pane.active {
+    animation: tabReveal 0.26s var(--ease-apple) forwards;
+}
+
+@keyframes tabReveal {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+.mcq-option {
+    transition: transform 0.18s var(--ease-apple), box-shadow 0.18s var(--ease-apple), border-color 0.18s var(--ease-apple), background-color 0.18s ease;
+}
+
+.mcq-option:hover:not(:disabled) {
+    transform: translateY(-1px);
+    border-color: var(--accent-blue) !important;
+    box-shadow: 0 4px 12px rgba(37, 99, 235, 0.12) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .skeleton-block,
+    .skeleton-card,
+    .tab-pane.active {
+        animation: none !important;
+    }
+    #quizProgressBar,
+    .mcq-option,
+    .flashcard-card {
+        transition: none !important;
+    }
+}

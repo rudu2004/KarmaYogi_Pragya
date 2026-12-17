@@ -3,6 +3,16 @@
 
 const BACKEND = window.location.origin + '/api/v1';
 
+function _safeQuizHtml(str) {
+    const d = document.createElement('div');
+    d.textContent = (str || '').toString();
+    return d.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+function _preferredScrollBehavior() {
+    return (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) ? 'auto' : 'smooth';
+}
+
 // ─── Shared: render quiz cards (used by both live and fallback) ───────────────
 function _buildQuizHTML(questions, isFallbackMode = false) {
     const lang = localStorage.getItem('selected_language') || 'en';
@@ -32,26 +42,27 @@ function _buildQuizHTML(questions, isFallbackMode = false) {
             <div class="card-header bg-transparent border-bottom-0 pt-3 pb-1 d-flex justify-content-between align-items-center flex-wrap gap-2">
                 <h5 class="mb-0 fw-bold">Question ${index + 1} <span class="text-muted fw-normal fs-6">/ ${questions.length}</span></h5>
                 <div class="d-flex gap-2 align-items-center">
-                    <span class="badge bg-${levelColor}">${q.difficulty}</span>
-                    <span class="badge bg-secondary">${q.competency_tag}</span>
+                    <span class="badge bg-${levelColor}">${_safeQuizHtml(q.difficulty)}</span>
+                    <span class="badge bg-secondary">${_safeQuizHtml(q.competency_tag)}</span>
                 </div>
             </div>
             <div class="card-body">
-                <p class="fs-5 fw-medium mb-3">${q.question}</p>
+                <p class="fs-5 fw-medium mb-3">${_safeQuizHtml(q.question)}</p>
                 <div class="options-container mt-2">`;
 
-        q.options.forEach((opt, optIndex) => {
+        (Array.isArray(q.options) ? q.options : []).forEach((opt, optIndex) => {
             const letter = letters[optIndex] || String(optIndex + 1);
             const isUnsure = optIndex === 4 || /don't know|need guidance|मुझे नहीं पता/i.test(opt);
             const extraCls = isUnsure ? ' option-unsure' : '';
+            const safeOpt = _safeQuizHtml(opt);
             html += `
                 <div class="form-check mb-2 custom-radio-wrapper${extraCls} p-3 border rounded" style="cursor:pointer;">
                     <input class="form-check-input" type="radio"
                            name="question_${index}" id="q${index}_opt${optIndex}"
-                           value="${opt.replace(/"/g, '&quot;')}">
+                           value="${safeOpt}">
                     <span class="option-letter-badge ms-2 me-2">${letter}</span>
                     <label class="form-check-label w-100" for="q${index}_opt${optIndex}"
-                           style="cursor:pointer;">${opt}</label>
+                           style="cursor:pointer;">${safeOpt}</label>
                 </div>`;
         });
 
@@ -137,27 +148,50 @@ window.renderDiagnosticQuiz = async function () {
     try {
         const urlParams = new URLSearchParams(window.location.search);
         const isRetake = urlParams.get('retake') === '1';
+        const urlTopic = urlParams.get('topic');
+        const urlLang = urlParams.get('lang');
 
         if (isRetake) {
             sessionStorage.removeItem('assessment_completed');
+            sessionStorage.removeItem('assessment_completed_topic');
             sessionStorage.removeItem('kp_competency');
             localStorage.removeItem('assessment_completed');
+            localStorage.removeItem('assessment_completed_topic');
             localStorage.removeItem('kp_competency');
             localStorage.removeItem('diagnostic_completed');
             localStorage.removeItem('karmayogi_assessment');
             localStorage.removeItem('assessment_results');
-            if (urlParams.get('topic')) localStorage.setItem('user_topic', urlParams.get('topic'));
-            if (urlParams.get('lang')) localStorage.setItem('selected_language', urlParams.get('lang'));
+        }
+        if (urlTopic) localStorage.setItem('user_topic', urlTopic);
+        if (urlLang) localStorage.setItem('selected_language', urlLang);
 
-            // Remove url params to cleanly reload state if refreshed
-            window.history.replaceState({}, document.title, window.location.pathname);
+        const topic = urlTopic || localStorage.getItem('user_topic') || 'Python Programming';
+        const lang = urlLang || localStorage.getItem('selected_language') || 'en';
+
+        // Hydrate visible context header immediately BEFORE any completion checks or async requests
+        const ctxTopicEl = document.getElementById('assessmentContextTopic');
+        if (ctxTopicEl) ctxTopicEl.textContent = topic;
+
+        if (isRetake) {
+            try {
+                window.history.replaceState({}, document.title, window.location.pathname);
+            } catch (_) { }
         }
 
         const quizContainer = document.getElementById('quizContainer');
         const loadingState = document.getElementById('loadingState');
 
-        // 1. Check if diagnostic already completed
-        if (sessionStorage.getItem('assessment_completed') === 'true' || localStorage.getItem('assessment_completed') === 'true' || localStorage.getItem('diagnostic_completed') === 'true') {
+        // 1. Check if diagnostic already completed for THIS topic (do not reuse completion from a different topic)
+        const completedFlag = sessionStorage.getItem('assessment_completed') === 'true'
+            || localStorage.getItem('assessment_completed') === 'true'
+            || localStorage.getItem('diagnostic_completed') === 'true';
+        const completedTopic = (sessionStorage.getItem('assessment_completed_topic')
+            || localStorage.getItem('assessment_completed_topic')
+            || localStorage.getItem('user_topic')
+            || '').trim().toLowerCase();
+        const sameTopicCompleted = completedFlag && completedTopic === topic.trim().toLowerCase();
+
+        if (sameTopicCompleted) {
             if (loadingState) loadingState.style.display = 'none';
             if (quizContainer) {
                 quizContainer.style.display = 'block';
@@ -165,7 +199,7 @@ window.renderDiagnosticQuiz = async function () {
                 <div class="card text-center shadow-sm p-5 border-0">
                     <i class="fa-solid fa-circle-check text-success fa-4x mb-3"></i>
                     <h3 class="fw-bold">Assessment Completed</h3>
-                    <p class="text-muted">You have already completed the diagnostic assessment.</p>
+                    <p class="text-muted">You have already completed the diagnostic assessment for <strong>${_safeQuizHtml(topic)}</strong>.</p>
                     <div class="mt-4">
                         <button class="btn btn-primary me-2" onclick="window.location.href='dashboard.html'">
                             <i class="fa-solid fa-arrow-right me-1"></i> View Dashboard
@@ -181,24 +215,20 @@ window.renderDiagnosticQuiz = async function () {
                 if (retakeBtn) {
                     retakeBtn.onclick = () => {
                         sessionStorage.removeItem('assessment_completed');
+                        sessionStorage.removeItem('assessment_completed_topic');
                         sessionStorage.removeItem('kp_competency');
                         localStorage.removeItem('assessment_completed');
+                        localStorage.removeItem('assessment_completed_topic');
                         localStorage.removeItem('kp_competency');
                         localStorage.removeItem('diagnostic_completed');
                         localStorage.removeItem('karmayogi_assessment');
                         localStorage.removeItem('assessment_results');
-                        window.location.href = 'index.html';
+                        window.location.href = `assessment.html?topic=${encodeURIComponent(topic)}&lang=${encodeURIComponent(lang)}&retake=1`;
                     };
                 }
             }
             return;
         }
-
-        const topic = localStorage.getItem('user_topic') || 'Python Programming';
-        const lang = localStorage.getItem('selected_language') || 'en';
-
-        const ctxTopicEl = document.getElementById('assessmentContextTopic');
-        if (ctxTopicEl) ctxTopicEl.textContent = topic;
 
         if (loadingState) loadingState.style.display = 'block';
         if (quizContainer) quizContainer.style.display = 'none';
@@ -257,13 +287,39 @@ window.renderDiagnosticQuiz = async function () {
             if (stageInterval) clearInterval(stageInterval);
         }
 
+        window._activeDiagnosticContext = { topic, lang };
+        let renderedHtml = '';
+        try {
+            renderedHtml = _buildQuizHTML(questions, isFallbackMode);
+        } catch (renderErr) {
+            console.warn('[renderDiagnosticQuiz] Live question schema invalid, engaging local fallback:', renderErr.message);
+            questions = _getFallbackQuestions(topic);
+            renderedHtml = _buildQuizHTML(questions, true);
+        }
         window.currentQuizQuestions = questions;
 
         if (loadingState) loadingState.style.display = 'none';
-        if (quizContainer) quizContainer.style.display = 'block';
-
-        quizContainer.innerHTML = _buildQuizHTML(questions, isFallbackMode);
-        _attachRadioListeners();
+        if (quizContainer) {
+            quizContainer.style.display = 'block';
+            quizContainer.innerHTML = renderedHtml;
+            _attachRadioListeners();
+        }
+    } catch (outerErr) {
+        console.error('[renderDiagnosticQuiz] Unexpected initialization failure:', outerErr);
+        const ctx = window._activeDiagnosticContext || {};
+        const fallbackTopic = ctx.topic || localStorage.getItem('user_topic') || 'Core Governance & Data Foundations';
+        const fallbackLang = ctx.lang || localStorage.getItem('selected_language') || 'en';
+        const fallbackQs = _getFallbackQuestions(fallbackTopic);
+        window.currentQuizQuestions = fallbackQs;
+        window._activeDiagnosticContext = { topic: fallbackTopic, lang: fallbackLang };
+        const ls = document.getElementById('loadingState');
+        const qc = document.getElementById('quizContainer');
+        if (ls) ls.style.display = 'none';
+        if (qc) {
+            qc.style.display = 'block';
+            qc.innerHTML = _buildQuizHTML(fallbackQs, true);
+            _attachRadioListeners();
+        }
     } finally {
         window._isFetchingQuiz = false;
     }
@@ -309,14 +365,18 @@ window.submitDiagnostic = async function () {
     const total = questions.length || 10;
     const percentage = Math.round((score / total) * 100);
     let skillLevel = percentage >= 70 ? 'Advanced' : percentage >= 40 ? 'Intermediate' : 'Beginner';
-    const topic = localStorage.getItem('user_topic') || 'General Knowledge';
-    const currentLang = localStorage.getItem('selected_language') || 'en';
+    const ctx = window._activeDiagnosticContext || {};
+    const topic = ctx.topic || localStorage.getItem('user_topic') || 'General Knowledge';
+    const currentLang = ctx.lang || localStorage.getItem('selected_language') || 'en';
     const isHi = currentLang === 'hi';
 
-    // Persist scores to sessionStorage & localStorage
+    // Persist scores & completed topic context to sessionStorage & localStorage
     sessionStorage.setItem('assessment_completed', 'true');
+    sessionStorage.setItem('assessment_completed_topic', topic);
     sessionStorage.setItem('kp_competency', JSON.stringify(competencies));
     localStorage.setItem('assessment_completed', 'true');
+    localStorage.setItem('assessment_completed_topic', topic);
+    localStorage.setItem('user_topic', topic);
     localStorage.setItem('kp_competency', JSON.stringify(competencies));
     localStorage.setItem('diagnostic_score', percentage);
     localStorage.setItem('skill_level', skillLevel);
@@ -708,29 +768,52 @@ window.initStudyPage = async function () {
         Object.keys(localStorage).forEach((k) => {
             if (k.startsWith('study_notes_')) localStorage.removeItem(k);
         });
-    } catch (_) {}
+    } catch (_) { }
 
-    const urlParams = new URLSearchParams(window.location.search);
-    let courseTitle = urlParams.get('course');
-    if (!courseTitle || courseTitle === 'General Knowledge') {
-        const storedPathway = JSON.parse(localStorage.getItem('active_course_pathway') || '[]');
-        if (storedPathway.length > 0 && storedPathway[0].title) {
-            courseTitle = storedPathway[0].title;
-        } else {
-            courseTitle = localStorage.getItem('user_topic') || 'Core Competency Foundations';
+    let courseTitle = 'Core Governance & Data Foundations';
+    let lang = 'en';
+    try {
+        const urlParams = new URLSearchParams(window.location.search);
+        let resolvedTitle = urlParams.get('course');
+        if (!resolvedTitle || resolvedTitle === 'General Knowledge') {
+            let storedPathway = [];
+            try {
+                storedPathway = JSON.parse(localStorage.getItem('active_course_pathway') || '[]');
+            } catch (_) {
+                storedPathway = [];
+            }
+            if (Array.isArray(storedPathway) && storedPathway.length > 0 && storedPathway[0] && storedPathway[0].title) {
+                resolvedTitle = storedPathway[0].title;
+            } else {
+                resolvedTitle = localStorage.getItem('user_topic') || 'Core Governance & Data Foundations';
+            }
         }
+        courseTitle = resolvedTitle;
+        lang = urlParams.get('lang') || (typeof getUserSession === 'function' && getUserSession().language) || localStorage.getItem('selected_language') || 'en';
+    } catch (e) {
+        console.error('[initStudyPage] Failed parsing query/session context:', e);
     }
-    const lang = (typeof getUserSession === 'function' && getUserSession().language) || localStorage.getItem('selected_language') || 'en';
+
+    // Hydrate visible title immediately before any async work
     const courseTitleDisplay = document.getElementById('courseTitleDisplay');
     if (courseTitleDisplay) courseTitleDisplay.textContent = courseTitle;
 
-    await window.PragyaTopicEngine.init({
-        courseTitle,
-        topics: null,
-        pdfText: '',
-        language: lang,
-        mode: 'study'
-    });
+    try {
+        await window.PragyaTopicEngine.init({
+            courseTitle,
+            topics: null,
+            pdfText: '',
+            language: lang,
+            mode: 'study'
+        });
+    } catch (initErr) {
+        console.error('[initStudyPage] Topic engine initialization error:', initErr);
+        const notesEl = document.getElementById('studyNotesContainer');
+        if (notesEl) {
+            const fallback = _getLocalFallbackNotes(courseTitle, lang);
+            notesEl.innerHTML = `<div class="alert alert-info mb-3">Fast offline fallback loaded cleanly.</div>` + _formatNotes(fallback);
+        }
+    }
 };
 
 function _escapeHtml(str) {
@@ -1119,154 +1202,188 @@ window.PragyaTopicEngine = (function () {
             const set = _getDoneSet(sourceKey, syllabusVer, lang);
             set.add(idx1Based);
             localStorage.setItem(_doneKey(sourceKey, syllabusVer, lang), JSON.stringify(Array.from(set)));
-        } catch (_) {}
-    }
-            set.add(idx1Based);
-            localStorage.setItem(_doneKey(slug, lang), JSON.stringify(Array.from(set)));
-        } catch (_) {}
+        } catch (_) { }
     }
 
-    function _localSyllabusFallback(courseTitle, pdfText, lang) {
-        const cleanTitle = (courseTitle || 'Core Competency').replace(/\.pdf$/i, '').trim();
-        if (lang === 'hi') {
-            return [
-                { index: 1, title: `${cleanTitle}: आधारभूत सिद्धांत एवं रूपरेखा`, subtitle: 'मुख्य परिभाषाएँ और उद्देश्य', text_chunk: (pdfText || '').slice(0, 5000) },
-                { index: 2, title: `${cleanTitle} की संरचना एवं प्रमुख घटक`, subtitle: 'मॉड्यूलर डिज़ाइन और नियम', text_chunk: (pdfText || '').slice(5000, 10000) },
-                { index: 3, title: `कार्यान्वयन कार्यप्रणाली एवं डेटा प्रवाह`, subtitle: 'चरण-दर-चरण निष्पादन', text_chunk: (pdfText || '').slice(10000, 15000) },
-                { index: 4, title: `${cleanTitle} में सुरक्षा, गुणवत्ता और मानक`, subtitle: 'सत्यापन और सीमा-मामले', text_chunk: (pdfText || '').slice(15000, 20000) },
-                { index: 5, title: `व्यावहारिक अनुप्रयोग एवं केस स्टडीज़`, subtitle: 'MoSPI और iGOT उदाहरण', text_chunk: (pdfText || '').slice(20000, 25000) },
-                { index: 6, title: `अनुकूलन एवं सर्वोत्तम अभ्यास`, subtitle: 'निष्पादन ऑडिट और सुधार', text_chunk: (pdfText || '').slice(25000, 30000) },
-            ];
+    function _buildSkeletonHTML(kind) {
+        if (kind === 'pills') {
+            return `
+                <span class="skeleton-block skeleton-pill"></span>
+                <span class="skeleton-block skeleton-pill"></span>
+                <span class="skeleton-block skeleton-pill"></span>
+                <span class="skeleton-block skeleton-pill"></span>
+                <span class="skeleton-block skeleton-pill"></span>`;
         }
+        if (kind === 'flashcards') {
+            return `
+                <div class="p-2">
+                    <div class="d-flex justify-content-between mb-3">
+                        <span class="skeleton-block" style="width:140px;height:28px;"></span>
+                        <span class="skeleton-block" style="width:180px;height:20px;"></span>
+                    </div>
+                    <div class="skeleton-card mx-auto" style="max-width:720px;height:270px;"></div>
+                </div>`;
+        }
+        if (kind === 'quiz') {
+            return `
+                <div class="p-2">
+                    <div class="skeleton-card mb-3" style="height:170px;"></div>
+                    <div class="skeleton-card" style="height:170px;"></div>
+                </div>`;
+        }
+        return `
+            <div class="py-2">
+                <div class="skeleton-block skeleton-line mb-3" style="width:58%;height:26px;"></div>
+                <div class="skeleton-block skeleton-line mb-2" style="width:94%;"></div>
+                <div class="skeleton-block skeleton-line mb-2" style="width:88%;"></div>
+                <div class="skeleton-block skeleton-line mb-4" style="width:76%;"></div>
+                <div class="skeleton-card mb-4" style="height:130px;"></div>
+                <div class="skeleton-block skeleton-line mb-2" style="width:90%;"></div>
+                <div class="skeleton-block skeleton-line" style="width:65%;"></div>
+            </div>`;
+    }
+
+function _localSyllabusFallback(courseTitle, pdfText, lang) {
+    const cleanTitle = (courseTitle || 'Core Competency').replace(/\.pdf$/i, '').trim();
+    if (lang === 'hi') {
         return [
-            { index: 1, title: `Foundations & Core Concepts of ${cleanTitle}`, subtitle: 'Key terminology, scope, and purpose', text_chunk: (pdfText || '').slice(0, 5000) },
-            { index: 2, title: `Core Syntax, Structure & Primary Elements`, subtitle: 'Building blocks and semantic patterns', text_chunk: (pdfText || '').slice(5000, 10000) },
-            { index: 3, title: `Operational Workflows & Data Handling`, subtitle: 'Execution pipelines and composition', text_chunk: (pdfText || '').slice(10000, 15000) },
-            { index: 4, title: `Validation, Governance & Quality Controls`, subtitle: 'Edge cases, safety, and auditing', text_chunk: (pdfText || '').slice(15000, 20000) },
-            { index: 5, title: `Applied Use Cases & Real-World Patterns`, subtitle: 'Practical governance implementations', text_chunk: (pdfText || '').slice(20000, 25000) },
-            { index: 6, title: `Optimization & Best Practices`, subtitle: 'Performance tuning and maintainability', text_chunk: (pdfText || '').slice(25000, 30000) },
+            { index: 1, title: `${cleanTitle}: आधारभूत सिद्धांत एवं रूपरेखा`, subtitle: 'मुख्य परिभाषाएँ और उद्देश्य', text_chunk: (pdfText || '').slice(0, 5000) },
+            { index: 2, title: `${cleanTitle} की संरचना एवं प्रमुख घटक`, subtitle: 'मॉड्यूलर डिज़ाइन और नियम', text_chunk: (pdfText || '').slice(5000, 10000) },
+            { index: 3, title: `कार्यान्वयन कार्यप्रणाली एवं डेटा प्रवाह`, subtitle: 'चरण-दर-चरण निष्पादन', text_chunk: (pdfText || '').slice(10000, 15000) },
+            { index: 4, title: `${cleanTitle} में सुरक्षा, गुणवत्ता और मानक`, subtitle: 'सत्यापन और सीमा-मामले', text_chunk: (pdfText || '').slice(15000, 20000) },
+            { index: 5, title: `व्यावहारिक अनुप्रयोग एवं केस स्टडीज़`, subtitle: 'MoSPI और iGOT उदाहरण', text_chunk: (pdfText || '').slice(20000, 25000) },
+            { index: 6, title: `अनुकूलन एवं सर्वोत्तम अभ्यास`, subtitle: 'निष्पादन ऑडिट और सुधार', text_chunk: (pdfText || '').slice(25000, 30000) },
         ];
     }
+    return [
+        { index: 1, title: `Foundations & Core Concepts of ${cleanTitle}`, subtitle: 'Key terminology, scope, and purpose', text_chunk: (pdfText || '').slice(0, 5000) },
+        { index: 2, title: `Core Syntax, Structure & Primary Elements`, subtitle: 'Building blocks and semantic patterns', text_chunk: (pdfText || '').slice(5000, 10000) },
+        { index: 3, title: `Operational Workflows & Data Handling`, subtitle: 'Execution pipelines and composition', text_chunk: (pdfText || '').slice(10000, 15000) },
+        { index: 4, title: `Validation, Governance & Quality Controls`, subtitle: 'Edge cases, safety, and auditing', text_chunk: (pdfText || '').slice(15000, 20000) },
+        { index: 5, title: `Applied Use Cases & Real-World Patterns`, subtitle: 'Practical governance implementations', text_chunk: (pdfText || '').slice(20000, 25000) },
+        { index: 6, title: `Optimization & Best Practices`, subtitle: 'Performance tuning and maintainability', text_chunk: (pdfText || '').slice(25000, 30000) },
+    ];
+}
 
-    function _localTopicContentFallback(courseTitle, topicObj, topicIdx1, totalTopics, lang) {
-        const tTitle = topicObj.title || `Topic ${topicIdx1}`;
-        const chunk = (topicObj.text_chunk || '').trim().slice(0, 600);
-        const isHi = lang === 'hi';
-        const excerptBlock = chunk ? `\n\n> **${isHi ? 'दस्तावेज़ संदर्भ' : 'Document Context Excerpt'}:** ${chunk}...\n` : '';
-        const notes = isHi
-            ? `## विषय ${topicIdx1}/${totalTopics}: ${tTitle}\n\n### 1. मुख्य अवधारणा एवं रूपरेखा\n**${tTitle}** (${courseTitle}) के अंतर्गत मानकीकृत संरचना, नियम और व्यावहारिक कार्यान्वयन शामिल हैं।${excerptBlock}\n\n| आयाम | मानक दृष्टिकोण | प्रभाव |\n| --- | --- | --- |\n| संरचना | स्पष्ट पदानुक्रम और सिमेंटिक्स | उच्च पठनीयता और सटीकता |\n| निष्पादन | मॉड्यूलर और सत्यापित घटक | त्रुटि में कमी और स्केलेबिलिटी |\n\n### 2. मुख्य निष्कर्ष\n- अगले विषय पर जाने से पहले फ़्लैशकार्ड (8 कार्ड) और अभ्यास क्विज़ (5 प्रश्न) पूरा करें।`
-            : `## Topic ${topicIdx1} of ${totalTopics}: ${tTitle}\n\n### 1. Core Concepts & Technical Mechanics\n**${tTitle}** within **${courseTitle}** defines structured rules, execution patterns, and boundary controls for dependable implementation.${excerptBlock}\n\n### 2. Comparative Matrix\n\n| Dimension | Canonical Approach | Practical Impact |\n| --- | --- | --- |\n| Structure | Explicit semantic hierarchy and clear boundaries | Prevents parser and integration bugs |\n| Verification | Boundary checks and modular validation | Ensures deterministic reliability |\n\n### 3. Key Takeaways\n- Master **${tTitle}** independently using the 8 interactive flashcards.\n- Verify comprehension with the 5-question Topic Practice Quiz before advancing.`;
+function _localTopicContentFallback(courseTitle, topicObj, topicIdx1, totalTopics, lang) {
+    const tTitle = topicObj.title || `Topic ${topicIdx1}`;
+    const chunk = (topicObj.text_chunk || '').trim().slice(0, 600);
+    const isHi = lang === 'hi';
+    const excerptBlock = chunk ? `\n\n> **${isHi ? 'दस्तावेज़ संदर्भ' : 'Document Context Excerpt'}:** ${chunk}...\n` : '';
+    const notes = isHi
+        ? `## विषय ${topicIdx1}/${totalTopics}: ${tTitle}\n\n### 1. मुख्य अवधारणा एवं रूपरेखा\n**${tTitle}** (${courseTitle}) के अंतर्गत मानकीकृत संरचना, नियम और व्यावहारिक कार्यान्वयन शामिल हैं।${excerptBlock}\n\n| आयाम | मानक दृष्टिकोण | प्रभाव |\n| --- | --- | --- |\n| संरचना | स्पष्ट पदानुक्रम और सिमेंटिक्स | उच्च पठनीयता और सटीकता |\n| निष्पादन | मॉड्यूलर और सत्यापित घटक | त्रुटि में कमी और स्केलेबिलिटी |\n\n### 2. मुख्य निष्कर्ष\n- अगले विषय पर जाने से पहले फ़्लैशकार्ड (8 कार्ड) और अभ्यास क्विज़ (5 प्रश्न) पूरा करें।`
+        : `## Topic ${topicIdx1} of ${totalTopics}: ${tTitle}\n\n### 1. Core Concepts & Technical Mechanics\n**${tTitle}** within **${courseTitle}** defines structured rules, execution patterns, and boundary controls for dependable implementation.${excerptBlock}\n\n### 2. Comparative Matrix\n\n| Dimension | Canonical Approach | Practical Impact |\n| --- | --- | --- |\n| Structure | Explicit semantic hierarchy and clear boundaries | Prevents parser and integration bugs |\n| Verification | Boundary checks and modular validation | Ensures deterministic reliability |\n\n### 3. Key Takeaways\n- Master **${tTitle}** independently using the 8 interactive flashcards.\n- Verify comprehension with the 5-question Topic Practice Quiz before advancing.`;
 
-        const flashcards = [
-            { front: `What is the primary focus of ${tTitle}?`, back: `Within ${courseTitle}, ${tTitle} establishes structured rules and repeatable patterns for reliable outputs.`, tag: 'Concept' },
-            { front: `Why does ${tTitle} emphasize clear structure?`, back: `Explicit structure improves readability, automated validation, accessibility, and maintainability.`, tag: 'Architecture' },
-            { front: `What is Step 1 when applying ${tTitle}?`, back: `Define clear inputs, boundary constraints, and expected outputs before writing implementation logic.`, tag: 'Workflow' },
-            { front: `How do you avoid common pitfalls in ${tTitle}?`, back: `Test edge cases early, avoid implicit assumptions, and validate structured outputs explicitly.`, tag: 'Edge Cases' },
-            { front: `What benefit does modularity bring to ${tTitle}?`, back: `Modular boundaries isolate failures and let individual topics or components be tested cleanly.`, tag: 'Design' },
-            { front: `How is quality verified in ${tTitle}?`, back: `Through schema checks, peer review, and targeted scenario testing against real inputs.`, tag: 'Verification' },
-            { front: `How does ${tTitle} support production scale?`, back: `Predictable conventions minimize integration friction across teams and downstream tools.`, tag: 'Scale' },
-            { front: `What is the best study technique for ${tTitle}?`, back: `Combine active recall via flashcards with immediate self-testing in the topic quiz.`, tag: 'Mastery' }
-        ];
+    const flashcards = [
+        { front: `What is the primary focus of ${tTitle}?`, back: `Within ${courseTitle}, ${tTitle} establishes structured rules and repeatable patterns for reliable outputs.`, tag: 'Concept' },
+        { front: `Why does ${tTitle} emphasize clear structure?`, back: `Explicit structure improves readability, automated validation, accessibility, and maintainability.`, tag: 'Architecture' },
+        { front: `What is Step 1 when applying ${tTitle}?`, back: `Define clear inputs, boundary constraints, and expected outputs before writing implementation logic.`, tag: 'Workflow' },
+        { front: `How do you avoid common pitfalls in ${tTitle}?`, back: `Test edge cases early, avoid implicit assumptions, and validate structured outputs explicitly.`, tag: 'Edge Cases' },
+        { front: `What benefit does modularity bring to ${tTitle}?`, back: `Modular boundaries isolate failures and let individual topics or components be tested cleanly.`, tag: 'Design' },
+        { front: `How is quality verified in ${tTitle}?`, back: `Through schema checks, peer review, and targeted scenario testing against real inputs.`, tag: 'Verification' },
+        { front: `How does ${tTitle} support production scale?`, back: `Predictable conventions minimize integration friction across teams and downstream tools.`, tag: 'Scale' },
+        { front: `What is the best study technique for ${tTitle}?`, back: `Combine active recall via flashcards with immediate self-testing in the topic quiz.`, tag: 'Mastery' }
+    ];
 
-        const quiz = [
-            {
-                question: `What is the core objective of "${tTitle}" in ${courseTitle}?`,
-                options: [
-                    'Applying structured conventions and predictable mechanics',
-                    'Skipping validation checks in favor of ad-hoc formatting',
-                    'Merging unrelated concerns into monolithic blocks',
-                    'Ignoring boundary cases during execution'
-                ],
-                answer: 'Applying structured conventions and predictable mechanics',
-                explanation: `${tTitle} centers on clean structure and reliable execution behavior.`
-            },
-            {
-                question: `Which practice most improves maintainability when implementing "${tTitle}"?`,
-                options: [
-                    'Modular separation with explicit semantic rules',
-                    'Undocumented hardcoded overrides',
-                    'Suppressing all runtime warnings',
-                    'Omitting schema verification'
-                ],
-                answer: 'Modular separation with explicit semantic rules',
-                explanation: 'Explicit modular boundaries isolate errors and simplify ongoing changes.'
-            },
-            {
-                question: `Why are edge-case validations critical inside "${tTitle}"?`,
-                options: [
-                    'They prevent silent failures from malformed inputs',
-                    'They increase memory overhead without improving accuracy',
-                    'They disable documentation checks',
-                    'They force manual intervention on every run'
-                ],
-                answer: 'They prevent silent failures from malformed inputs',
-                explanation: 'Early input validation catches anomalies before downstream steps fail.'
-            },
-            {
-                question: `How does a side-by-side comparison table help when studying "${tTitle}"?`,
-                options: [
-                    'It contrasts patterns, syntax, and operational impact concisely',
-                    'It removes technical depth from the curriculum',
-                    'It replaces practical examples with placeholders',
-                    'It prevents sequential progression'
-                ],
-                answer: 'It contrasts patterns, syntax, and operational impact concisely',
-                explanation: 'Comparison tables make trade-offs immediately scannable.'
-            },
-            {
-                question: `What is recommended before moving past "${tTitle}"?`,
-                options: [
-                    'Complete the 8 active-recall flashcards and 5-question topic quiz',
-                    'Skip all active recall exercises',
-                    'Clear completed topic progress',
-                    'Ignore incorrect explanation feedback'
-                ],
-                answer: 'Complete the 8 active-recall flashcards and 5-question topic quiz',
-                explanation: 'Validating mastery per topic reinforces retention while conserving API quota.'
-            }
-        ];
+    const quiz = [
+        {
+            question: `What is the core objective of "${tTitle}" in ${courseTitle}?`,
+            options: [
+                'Applying structured conventions and predictable mechanics',
+                'Skipping validation checks in favor of ad-hoc formatting',
+                'Merging unrelated concerns into monolithic blocks',
+                'Ignoring boundary cases during execution'
+            ],
+            answer: 'Applying structured conventions and predictable mechanics',
+            explanation: `${tTitle} centers on clean structure and reliable execution behavior.`
+        },
+        {
+            question: `Which practice most improves maintainability when implementing "${tTitle}"?`,
+            options: [
+                'Modular separation with explicit semantic rules',
+                'Undocumented hardcoded overrides',
+                'Suppressing all runtime warnings',
+                'Omitting schema verification'
+            ],
+            answer: 'Modular separation with explicit semantic rules',
+            explanation: 'Explicit modular boundaries isolate errors and simplify ongoing changes.'
+        },
+        {
+            question: `Why are edge-case validations critical inside "${tTitle}"?`,
+            options: [
+                'They prevent silent failures from malformed inputs',
+                'They increase memory overhead without improving accuracy',
+                'They disable documentation checks',
+                'They force manual intervention on every run'
+            ],
+            answer: 'They prevent silent failures from malformed inputs',
+            explanation: 'Early input validation catches anomalies before downstream steps fail.'
+        },
+        {
+            question: `How does a side-by-side comparison table help when studying "${tTitle}"?`,
+            options: [
+                'It contrasts patterns, syntax, and operational impact concisely',
+                'It removes technical depth from the curriculum',
+                'It replaces practical examples with placeholders',
+                'It prevents sequential progression'
+            ],
+            answer: 'It contrasts patterns, syntax, and operational impact concisely',
+            explanation: 'Comparison tables make trade-offs immediately scannable.'
+        },
+        {
+            question: `What is recommended before moving past "${tTitle}"?`,
+            options: [
+                'Complete the 8 active-recall flashcards and 5-question topic quiz',
+                'Skip all active recall exercises',
+                'Clear completed topic progress',
+                'Ignore incorrect explanation feedback'
+            ],
+            answer: 'Complete the 8 active-recall flashcards and 5-question topic quiz',
+            explanation: 'Validating mastery per topic reinforces retention while conserving API quota.'
+        }
+    ];
 
-        return {
-            course_title: courseTitle,
-            topic_title: tTitle,
-            topic_index: topicIdx1,
-            total_topics: totalTopics,
-            notes,
-            notes_source: 'offline_fallback',
-            flashcards,
-            quiz,
-            quiz_source: 'offline_fallback',
-            is_client_fallback: true
-        };
-    }
+    return {
+        course_title: courseTitle,
+        topic_title: tTitle,
+        topic_index: topicIdx1,
+        total_topics: totalTopics,
+        notes,
+        notes_source: 'offline_fallback',
+        flashcards,
+        quiz,
+        quiz_source: 'offline_fallback',
+        is_client_fallback: true
+    };
+}
 
-    function _renderNextTopicFooter(preferredTab) {
-        const st = window._pragyaTopicState;
-        if (!st || !st.topics || !st.topics.length) return '';
-        const idx = st.activeIndex;
-        const total = st.topics.length;
-        const hasPrev = idx > 0;
-        const hasNext = idx + 1 < total;
-        const nextTopicObj = hasNext ? st.topics[idx + 1] : null;
-        const doneSet = _getDoneSet(st.sourceKey, st.syllabusVer, st.lang);
-        const allDone = doneSet.size >= total;
-        const prevBtn = `<button type="button" class="btn btn-outline-secondary btn-sm px-3" ${hasPrev ? `onclick="window.PragyaTopicEngine.prevTopic('${preferredTab}')"` : 'disabled'}>
+function _renderNextTopicFooter(preferredTab) {
+    const st = window._pragyaTopicState;
+    if (!st || !st.topics || !st.topics.length) return '';
+    const idx = st.activeIndex;
+    const total = st.topics.length;
+    const hasPrev = idx > 0;
+    const hasNext = idx + 1 < total;
+    const nextTopicObj = hasNext ? st.topics[idx + 1] : null;
+    const doneSet = _getDoneSet(st.sourceKey, st.syllabusVer, st.lang);
+    const allDone = doneSet.size >= total;
+    const prevBtn = `<button type="button" class="btn btn-outline-secondary btn-sm px-3" ${hasPrev ? `onclick="window.PragyaTopicEngine.prevTopic('${preferredTab}')"` : 'disabled'}>
             <i class="fa-solid fa-arrow-left me-1"></i> Previous Topic
         </button>`;
 
-        let nextLabelPrefix = 'Next Topic';
-        if (preferredTab === 'flashcards') nextLabelPrefix = 'Next Topic Flashcards';
-        if (preferredTab === 'quiz') nextLabelPrefix = 'Next Topic Quiz';
+    let nextLabelPrefix = 'Next Topic';
+    if (preferredTab === 'flashcards') nextLabelPrefix = 'Next Topic Flashcards';
+    if (preferredTab === 'quiz') nextLabelPrefix = 'Next Topic Quiz';
 
-        const nextBtn = hasNext
-            ? `<button type="button" class="btn btn-primary px-4 fw-semibold shadow-sm" onclick="window.PragyaTopicEngine.nextTopic('${preferredTab}')">
+    const nextBtn = hasNext
+        ? `<button type="button" class="btn btn-primary px-4 fw-semibold shadow-sm" onclick="window.PragyaTopicEngine.nextTopic('${preferredTab}')">
                 ${nextLabelPrefix}: ${_escapeHtml(nextTopicObj.title)} <i class="fa-solid fa-arrow-right ms-1"></i>
                </button>`
-            : `<button type="button" class="btn ${allDone ? 'btn-success' : 'btn-outline-success'} px-4 fw-semibold shadow-sm" onclick="window.PragyaTopicEngine.markCurrentCompleted()">
+        : `<button type="button" class="btn ${allDone ? 'btn-success' : 'btn-outline-success'} px-4 fw-semibold shadow-sm" onclick="window.PragyaTopicEngine.markCurrentCompleted()">
                 <i class="fa-solid fa-circle-check me-1"></i> ${allDone ? `All ${total} Topics Completed` : 'Mark Final Topic Completed'}
                </button>`;
 
-        return `
+    return `
         <div class="next-topic-cta-card">
             <div class="d-flex align-items-center gap-2 flex-wrap">
                 ${prevBtn}
@@ -1274,92 +1391,92 @@ window.PragyaTopicEngine = (function () {
             </div>
             <div>${nextBtn}</div>
         </div>`;
+}
+
+function _renderStepper() {
+    const st = window._pragyaTopicState;
+    if (!st) return;
+    const track = document.getElementById('topicStepperTrack');
+    const badge = document.getElementById('topicProgressBadge');
+    const subtitle = document.getElementById('activeTopicSubtitle');
+    if (!track) return;
+
+    const doneSet = _getDoneSet(st.sourceKey, st.syllabusVer, st.lang);
+    const total = st.topics.length;
+    if (badge) {
+        badge.textContent = `Topic ${st.activeIndex + 1} of ${total} · ${doneSet.size}/${total} Completed`;
+    }
+    const activeObj = st.topics[st.activeIndex];
+    if (subtitle && activeObj) {
+        subtitle.textContent = activeObj.subtitle || activeObj.summary_hint || activeObj.title;
     }
 
-    function _renderStepper() {
-        const st = window._pragyaTopicState;
-        if (!st) return;
-        const track = document.getElementById('topicStepperTrack');
-        const badge = document.getElementById('topicProgressBadge');
-        const subtitle = document.getElementById('activeTopicSubtitle');
-        if (!track) return;
+    track.innerHTML = '';
+    st.topics.forEach((t, i) => {
+        const idx1 = i + 1;
+        const isActive = i === st.activeIndex;
+        const isDone = doneSet.has(idx1);
 
-        const doneSet = _getDoneSet(st.sourceKey, st.syllabusVer, st.lang);
-        const total = st.topics.length;
-        if (badge) {
-            badge.textContent = `Topic ${st.activeIndex + 1} of ${total} · ${doneSet.size}/${total} Completed`;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `topic-pill ${isActive ? 'active' : ''} ${isDone ? 'completed' : ''}`;
+        btn.title = (t.title || `Topic ${idx1}`).toString();
+        btn.addEventListener('click', () => window.PragyaTopicEngine.loadTopic(i));
+
+        const idxSpan = document.createElement('span');
+        idxSpan.className = 'topic-pill-index';
+        if (isDone && !isActive) {
+            idxSpan.innerHTML = '<i class="fa-solid fa-check"></i>';
+        } else {
+            idxSpan.textContent = String(idx1);
         }
-        const activeObj = st.topics[st.activeIndex];
-        if (subtitle && activeObj) {
-            subtitle.textContent = activeObj.subtitle || activeObj.summary_hint || activeObj.title;
-        }
 
-        track.innerHTML = '';
-        st.topics.forEach((t, i) => {
-            const idx1 = i + 1;
-            const isActive = i === st.activeIndex;
-            const isDone = doneSet.has(idx1);
+        const titleSpan = document.createElement('span');
+        titleSpan.textContent = (t.title || `Topic ${idx1}`).toString();
 
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.className = `topic-pill ${isActive ? 'active' : ''} ${isDone ? 'completed' : ''}`;
-            btn.title = (t.title || `Topic ${idx1}`).toString();
-            btn.addEventListener('click', () => window.PragyaTopicEngine.loadTopic(i));
+        btn.appendChild(idxSpan);
+        btn.appendChild(titleSpan);
+        track.appendChild(btn);
+    });
 
-            const idxSpan = document.createElement('span');
-            idxSpan.className = 'topic-pill-index';
-            if (isDone && !isActive) {
-                idxSpan.innerHTML = '<i class="fa-solid fa-check"></i>';
-            } else {
-                idxSpan.textContent = String(idx1);
-            }
+    const activeEl = track.querySelector('.topic-pill.active');
+    if (activeEl && typeof activeEl.scrollIntoView === 'function') {
+        activeEl.scrollIntoView({ behavior: _preferredScrollBehavior(), inline: 'center', block: 'nearest' });
+    }
+}
 
-            const titleSpan = document.createElement('span');
-            titleSpan.textContent = (t.title || `Topic ${idx1}`).toString();
+function _renderNotesTab(content) {
+    const container = document.getElementById('studyNotesContainer');
+    if (!container) return;
+    const notesHtml = window.renderFormattedMarkdown(content.notes || '');
+    const footerHtml = _renderNextTopicFooter('notes');
+    container.innerHTML = `<div class="study-markdown-body">${notesHtml}</div>${footerHtml}`;
 
-            btn.appendChild(idxSpan);
-            btn.appendChild(titleSpan);
-            track.appendChild(btn);
-        });
+    // Expose plain text cleanly to Voice Tutor & Pragya AI
+    const tmp = document.createElement('div');
+    tmp.innerHTML = notesHtml;
+    window._activeStudyNotes = (tmp.textContent || tmp.innerText || '').trim();
+}
 
-        const activeEl = track.querySelector('.topic-pill.active');
-        if (activeEl && typeof activeEl.scrollIntoView === 'function') {
-            activeEl.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
-        }
+function _renderFlashcardDeck() {
+    const container = document.getElementById('flashcardDeckContainer');
+    const st = window._pragyaTopicState;
+    if (!container || !st || !st.currentContent) return;
+
+    const cards = Array.isArray(st.currentContent.flashcards) ? st.currentContent.flashcards : [];
+    if (!cards.length) {
+        container.innerHTML = `<div class="alert alert-warning">No flashcards available for this topic.</div>`;
+        return;
     }
 
-    function _renderNotesTab(content) {
-        const container = document.getElementById('studyNotesContainer');
-        if (!container) return;
-        const notesHtml = window.renderFormattedMarkdown(content.notes || '');
-        const footerHtml = _renderNextTopicFooter('notes');
-        container.innerHTML = `<div class="study-markdown-body">${notesHtml}</div>${footerHtml}`;
+    if (st.cardIdx >= cards.length) st.cardIdx = 0;
+    if (st.cardIdx < 0) st.cardIdx = cards.length - 1;
+    const card = cards[st.cardIdx];
+    const total = cards.length;
+    const masteryCount = Object.values(st.masteryMap || {}).filter(v => v === 'got_it').length;
+    const cardStatus = (st.masteryMap || {})[st.cardIdx] || '';
 
-        // Expose plain text cleanly to Voice Tutor & Pragya AI
-        const tmp = document.createElement('div');
-        tmp.innerHTML = notesHtml;
-        window._activeStudyNotes = (tmp.textContent || tmp.innerText || '').trim();
-    }
-
-    function _renderFlashcardDeck() {
-        const container = document.getElementById('flashcardDeckContainer');
-        const st = window._pragyaTopicState;
-        if (!container || !st || !st.currentContent) return;
-
-        const cards = Array.isArray(st.currentContent.flashcards) ? st.currentContent.flashcards : [];
-        if (!cards.length) {
-            container.innerHTML = `<div class="alert alert-warning">No flashcards available for this topic.</div>`;
-            return;
-        }
-
-        if (st.cardIdx >= cards.length) st.cardIdx = 0;
-        if (st.cardIdx < 0) st.cardIdx = cards.length - 1;
-        const card = cards[st.cardIdx];
-        const total = cards.length;
-        const masteryCount = Object.values(st.masteryMap || {}).filter(v => v === 'got_it').length;
-        const cardStatus = (st.masteryMap || {})[st.cardIdx] || '';
-
-        container.innerHTML = `
+    container.innerHTML = `
         <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
             <div>
                 <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-2 fs-6">Card ${st.cardIdx + 1} of ${total}</span>
@@ -1415,41 +1532,41 @@ window.PragyaTopicEngine = (function () {
         </div>
         ${_renderNextTopicFooter('flashcards')}`;
 
-        const fcBadge = document.getElementById('flashcardCountBadge');
-        if (fcBadge) {
-            fcBadge.textContent = `${total}`;
-            fcBadge.classList.remove('d-none');
+    const fcBadge = document.getElementById('flashcardCountBadge');
+    if (fcBadge) {
+        fcBadge.textContent = `${total}`;
+        fcBadge.classList.remove('d-none');
+    }
+}
+
+function _renderTopicQuiz(content) {
+    const container = document.getElementById('mcqContainer');
+    const summary = document.getElementById('mcq_score_summary');
+    if (summary) summary.classList.add('d-none');
+    if (!container) return;
+
+    const mcqs = Array.isArray(content.quiz) ? content.quiz : [];
+    if (!mcqs.length) {
+        container.innerHTML = `<div class="alert alert-warning">No quiz questions available for this topic.</div>`;
+        return;
+    }
+
+    window._mcqState = { total: mcqs.length, answered: 0, score: 0, mcqs };
+    const topicLabel = _escapeHtml(content.topic_title || 'Active Topic');
+    const quizSubEl = document.getElementById('quizSourceSubtitle');
+    if (quizSubEl) {
+        if (content.quiz_source === 'ai') {
+            quizSubEl.textContent = '5 calibrated questions synthesized from the active topic & source section.';
+        } else if (content.quiz_source === 'hybrid') {
+            quizSubEl.textContent = '5 questions combining AI topic synthesis with structured backup items.';
+        } else {
+            quizSubEl.textContent = '5 structured framework questions (offline topic fallback active).';
         }
     }
 
-    function _renderTopicQuiz(content) {
-        const container = document.getElementById('mcqContainer');
-        const summary = document.getElementById('mcq_score_summary');
-        if (summary) summary.classList.add('d-none');
-        if (!container) return;
-
-        const mcqs = Array.isArray(content.quiz) ? content.quiz : [];
-        if (!mcqs.length) {
-            container.innerHTML = `<div class="alert alert-warning">No quiz questions available for this topic.</div>`;
-            return;
-        }
-
-        window._mcqState = { total: mcqs.length, answered: 0, score: 0, mcqs };
-        const topicLabel = _escapeHtml(content.topic_title || 'Active Topic');
-        const quizSubEl = document.getElementById('quizSourceSubtitle');
-        if (quizSubEl) {
-            if (content.quiz_source === 'ai') {
-                quizSubEl.textContent = '5 calibrated questions synthesized from the active topic & source section.';
-            } else if (content.quiz_source === 'hybrid') {
-                quizSubEl.textContent = '5 questions combining AI topic synthesis with structured backup items.';
-            } else {
-                quizSubEl.textContent = '5 structured framework questions (offline topic fallback active).';
-            }
-        }
-
-        const blocksHtml = mcqs.map((mcq, qi) => {
-            const opts = Array.isArray(mcq.options) ? mcq.options : [];
-            const optsHtml = opts.map((opt, oi) => `
+    const blocksHtml = mcqs.map((mcq, qi) => {
+        const opts = Array.isArray(mcq.options) ? mcq.options : [];
+        const optsHtml = opts.map((opt, oi) => `
                 <button type="button"
                      class="mcq-option btn w-100 text-start p-3 border rounded mb-2 shadow-sm bg-white"
                      id="mcq_${qi}_opt_${oi}"
@@ -1460,7 +1577,7 @@ window.PragyaTopicEngine = (function () {
                     </div>
                 </button>`).join('');
 
-            return `
+        return `
             <div class="mb-4 p-4 border rounded bg-light shadow-sm animate-fade-in" id="mcq_block_${qi}">
                 <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
                     <h5 class="fw-semibold mb-0">Q${qi + 1}. ${_escapeHtml(mcq.question)}</h5>
@@ -1469,371 +1586,382 @@ window.PragyaTopicEngine = (function () {
                 <div id="mcq_opts_${qi}">${optsHtml}</div>
                 <div id="mcq_exp_${qi}" class="alert alert-info mt-3 d-none shadow-sm border-0"></div>
             </div>`;
-        }).join('');
+    }).join('');
 
-        container.innerHTML = blocksHtml + _renderNextTopicFooter('quiz');
-        const qBadge = document.getElementById('quizBadge');
-        if (qBadge) qBadge.classList.remove('d-none');
-    }
+    container.innerHTML = blocksHtml + _renderNextTopicFooter('quiz');
+    const qBadge = document.getElementById('quizBadge');
+    if (qBadge) qBadge.classList.remove('d-none');
+}
 
-    function _bindKeyboard() {
-        if (_keyboardBound) return;
-        _keyboardBound = true;
-        document.addEventListener('keydown', (e) => {
-            const st = window._pragyaTopicState;
-            if (!st || !st.currentContent) return;
-            const fcPane = document.getElementById('flashcards-pane');
-            const isFcActive = fcPane && (fcPane.classList.contains('active') || fcPane.style.display === 'block');
-            if (!isFcActive) return;
-
-            const activeEl = document.activeElement;
-            const tag = (activeEl && activeEl.tagName) || '';
-            const isCardScene = activeEl && activeEl.classList && activeEl.classList.contains('flashcard-scene');
-            if (
-                tag === 'BUTTON' ||
-                tag === 'A' ||
-                tag === 'INPUT' ||
-                tag === 'TEXTAREA' ||
-                tag === 'SELECT' ||
-                (activeEl && activeEl.isContentEditable)
-            ) {
-                return;
-            }
-            if (e.code === 'Space' && (isCardScene || activeEl === document.body || fcPane.contains(activeEl))) {
-                e.preventDefault();
-                window.PragyaTopicEngine.flipCard();
-            } else if (e.code === 'ArrowRight') {
-                window.PragyaTopicEngine.nextCard();
-            } else if (e.code === 'ArrowLeft') {
-                window.PragyaTopicEngine.prevCard();
-            }
-        });
-    }
-
-    async function init(opts) {
-        _bindKeyboard();
-        const courseTitle = opts.courseTitle || 'Core Competency Foundations';
-        const pdfText = opts.pdfText || '';
-        const lang = opts.language || localStorage.getItem('selected_language') || 'en';
-        const namespace = opts.sourceNamespace || (opts.mode === 'knowledge-hub' ? 'doc' : 'course');
-        const sourceIdentity = opts.sourceIdentity || courseTitle;
-        const sourceKey = _slugify(`${namespace}:${sourceIdentity}`);
-
-        let topics = Array.isArray(opts.topics) && opts.topics.length ? opts.topics : null;
-        let usedOfflineSyllabus = false;
-
-        if (!topics) {
-            try {
-                const cachedSyl = localStorage.getItem(_syllabusKey(sourceKey, lang));
-                if (cachedSyl) {
-                    const parsedSyl = JSON.parse(cachedSyl);
-                    if (Array.isArray(parsedSyl) && parsedSyl.length >= 3) topics = parsedSyl;
-                }
-            } catch (_) {}
-        }
-
-        if (!topics) {
-            const stepperTrack = document.getElementById('topicStepperTrack');
-            if (stepperTrack) {
-                stepperTrack.innerHTML = `<div class="text-muted small py-2"><i class="fa-solid fa-spinner fa-spin me-2"></i>Building topic roadmap...</div>`;
-            }
-            try {
-                const controller = new AbortController();
-                const tid = setTimeout(() => controller.abort(), 22000);
-                const resp = await fetch(`${BACKEND}/syllabus`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ course_title: courseTitle, topic: courseTitle, pdf_text: pdfText.slice(0, 6000), language: lang }),
-                    signal: controller.signal
-                });
-                clearTimeout(tid);
-                if (resp.ok) {
-                    const data = await resp.json();
-                    if (Array.isArray(data.topics) && data.topics.length) {
-                        topics = data.topics;
-                        usedOfflineSyllabus = data.status === 'fallback';
-                    }
-                }
-            } catch (e) {
-                console.warn('[PragyaTopicEngine] Syllabus fallback engaged:', e.message);
-            }
-        }
-
-        if (!topics || !topics.length) {
-            topics = _localSyllabusFallback(courseTitle, pdfText, lang);
-            usedOfflineSyllabus = true;
-        }
-
-        if (!usedOfflineSyllabus) {
-            try {
-                localStorage.setItem(_syllabusKey(sourceKey, lang), JSON.stringify(topics));
-            } catch (_) {}
-        }
-
-        const syllabusVer = _slugify(topics.map(t => (t && t.title) || '').join('|'));
-
-        window._pragyaTopicState = {
-            courseTitle,
-            sourceKey,
-            syllabusVer,
-            topics,
-            activeIndex: 0,
-            lang,
-            pdfText,
-            currentContent: null,
-            cardIdx: 0,
-            isFlipped: false,
-            masteryMap: {}
-        };
-
-        await loadTopic(0, false, 'notes');
-    }
-
-    async function loadTopic(idx, forceRefresh = false, targetTab = null) {
+function _bindKeyboard() {
+    if (_keyboardBound) return;
+    _keyboardBound = true;
+    document.addEventListener('keydown', (e) => {
         const st = window._pragyaTopicState;
-        if (!st || !st.topics || !st.topics.length) return;
+        if (!st || !st.currentContent) return;
+        const fcPane = document.getElementById('flashcards-pane');
+        const isFcActive = fcPane && (fcPane.classList.contains('active') || fcPane.style.display === 'block');
+        if (!isFcActive) return;
 
-        const reqId = ++_loadSeq;
-        const safeIdx = Math.max(0, Math.min(idx, st.topics.length - 1));
-        st.activeIndex = safeIdx;
-        st.currentContent = null;
-        st.cardIdx = 0;
-        st.isFlipped = false;
-        st.masteryMap = {};
-        window._activeStudyNotes = '';
-        window._mcqState = null;
-
-        const oldSummary = document.getElementById('mcq_score_summary');
-        if (oldSummary) oldSummary.classList.add('d-none');
-        const oldQuizBadge = document.getElementById('quizBadge');
-        if (oldQuizBadge) oldQuizBadge.classList.add('d-none');
-        const oldFcBadge = document.getElementById('flashcardCountBadge');
-        if (oldFcBadge) oldFcBadge.classList.add('d-none');
-
-        if (typeof window.stopVoiceTutor === 'function') window.stopVoiceTutor();
-        _renderStepper();
-        if (targetTab) switchTab(targetTab);
-
-        const topicObj = st.topics[safeIdx];
-        const idx1 = safeIdx + 1;
-        const total = st.topics.length;
-        const cKey = _contentKey(st.sourceKey, st.syllabusVer, topicObj.title, idx1, st.lang);
-
-        let content = null;
-        if (!forceRefresh) {
-            try {
-                const rawCached = localStorage.getItem(cKey);
-                if (rawCached) {
-                    const parsed = JSON.parse(rawCached);
-                    if (parsed && !parsed.is_client_fallback && parsed.notes && Array.isArray(parsed.flashcards) && Array.isArray(parsed.quiz)) {
-                        content = parsed;
-                    }
-                }
-            } catch (_) {}
+        const activeEl = document.activeElement;
+        const tag = (activeEl && activeEl.tagName) || '';
+        const isCardScene = activeEl && activeEl.classList && activeEl.classList.contains('flashcard-scene');
+        if (
+            tag === 'BUTTON' ||
+            tag === 'A' ||
+            tag === 'INPUT' ||
+            tag === 'TEXTAREA' ||
+            tag === 'SELECT' ||
+            (activeEl && activeEl.isContentEditable)
+        ) {
+            return;
         }
+        if (e.code === 'Space' && (isCardScene || activeEl === document.body || fcPane.contains(activeEl))) {
+            e.preventDefault();
+            window.PragyaTopicEngine.flipCard();
+        } else if (e.code === 'ArrowRight') {
+            window.PragyaTopicEngine.nextCard();
+        } else if (e.code === 'ArrowLeft') {
+            window.PragyaTopicEngine.prevCard();
+        }
+    });
+}
 
-        if (!content) {
-            const notesEl = document.getElementById('studyNotesContainer');
-            const fcEl = document.getElementById('flashcardDeckContainer');
-            const quizEl = document.getElementById('mcqContainer');
-            const loadingHtml = `<div class="text-center p-5 text-muted">
-                <i class="fa-solid fa-spinner fa-spin fa-2x text-primary mb-3"></i>
-                <h5 class="fw-bold text-navy mb-1">Synthesizing Topic ${idx1}: ${_escapeHtml(topicObj.title)}</h5>
-                <p class="small mb-0">Generating deep notes, 8 flashcards, and 5 calibrated quiz questions...</p>
-            </div>`;
-            if (notesEl) notesEl.innerHTML = loadingHtml;
-            if (fcEl) fcEl.innerHTML = loadingHtml;
-            if (quizEl) quizEl.innerHTML = loadingHtml;
+let _initSeq = 0;
 
-            try {
-                const controller = new AbortController();
-                const tid = setTimeout(() => controller.abort(), 25000);
-                const resp = await fetch(`${BACKEND}/topic_content`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        course_title: st.courseTitle,
-                        topic_title: topicObj.title,
-                        topic_index: idx1,
-                        total_topics: total,
-                        pdf_chunk: (topicObj.text_chunk || st.pdfText.slice(safeIdx * 4500, (safeIdx + 1) * 4500) || '').slice(0, 6000),
-                        language: st.lang,
-                        mode: 'all'
-                    }),
-                    signal: controller.signal
-                });
-                clearTimeout(tid);
-                if (resp.ok) {
-                    const data = await resp.json();
-                    if (data && data.notes) content = data;
-                }
-            } catch (e) {
-                console.warn('[PragyaTopicEngine] Topic fetch fallback engaged:', e.message);
+async function init(opts) {
+    _bindKeyboard();
+    const initId = ++_initSeq;
+    const courseTitle = opts.courseTitle || 'Core Competency Foundations';
+    const pdfText = opts.pdfText || '';
+    const lang = opts.language || localStorage.getItem('selected_language') || 'en';
+    const namespace = opts.sourceNamespace || (opts.mode === 'knowledge-hub' ? 'doc' : 'course');
+    const sourceIdentity = opts.sourceIdentity || courseTitle;
+    const sourceKey = _slugify(`${namespace}:${sourceIdentity}`);
+
+    let topics = Array.isArray(opts.topics) && opts.topics.length ? opts.topics : null;
+    let usedOfflineSyllabus = false;
+
+    if (!topics) {
+        try {
+            const cachedSyl = localStorage.getItem(_syllabusKey(sourceKey, lang));
+            if (cachedSyl) {
+                const parsedSyl = JSON.parse(cachedSyl);
+                if (Array.isArray(parsedSyl) && parsedSyl.length >= 3) topics = parsedSyl;
             }
-        }
-
-        // Ignore superseded request before mutating cache or UI
-        if (reqId !== _loadSeq || window._pragyaTopicState !== st) return;
-
-        if (!content) {
-            content = _localTopicContentFallback(st.courseTitle, topicObj, idx1, total, st.lang);
-        }
-
-        if (!content.is_client_fallback) {
-            try {
-                localStorage.setItem(cKey, JSON.stringify(content));
-            } catch (_) {}
-        }
-
-        st.currentContent = content;
-        _renderStepper();
-        _renderNotesTab(content);
-        _renderFlashcardDeck();
-        _renderTopicQuiz(content);
+        } catch (_) { }
     }
 
-    function switchTab(tab) {
-        const tabs = ['notes', 'flashcards', 'quiz'];
-        tabs.forEach((t) => {
-            const btn = document.getElementById(`${t}-tab`);
-            const pane = document.getElementById(`${t}-pane`);
-            const active = t === tab;
-            if (btn) {
-                btn.classList.toggle('active', active);
-                btn.setAttribute('aria-selected', active ? 'true' : 'false');
+    if (!topics) {
+        const stepperTrack = document.getElementById('topicStepperTrack');
+        if (stepperTrack) {
+            stepperTrack.innerHTML = _buildSkeletonHTML('pills');
+        }
+        const controller = new AbortController();
+        const tid = setTimeout(() => controller.abort(), 22000);
+        try {
+            const resp = await fetch(`${BACKEND}/syllabus`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ course_title: courseTitle, topic: courseTitle, pdf_text: pdfText.slice(0, 6000), language: lang }),
+                signal: controller.signal
+            });
+            if (resp.ok) {
+                const data = await resp.json();
+                if (Array.isArray(data.topics) && data.topics.length) {
+                    topics = data.topics;
+                    usedOfflineSyllabus = data.status === 'fallback';
+                }
             }
-            if (pane) {
-                pane.classList.toggle('show', active);
-                pane.classList.toggle('active', active);
-                pane.style.setProperty('display', active ? 'block' : 'none', 'important');
-            }
-        });
+        } catch (e) {
+            console.warn('[PragyaTopicEngine] Syllabus fallback engaged:', e.message);
+        } finally {
+            clearTimeout(tid);
+        }
     }
 
-    function nextTopic(preferredTab = 'notes') {
-        const st = window._pragyaTopicState;
-        if (!st) return;
+    if (initId !== _initSeq) return;
+
+    if (!topics || !topics.length) {
+        topics = _localSyllabusFallback(courseTitle, pdfText, lang);
+        usedOfflineSyllabus = true;
+    }
+
+    if (!usedOfflineSyllabus) {
+        try {
+            localStorage.setItem(_syllabusKey(sourceKey, lang), JSON.stringify(topics));
+        } catch (_) { }
+    }
+
+    const syllabusVer = _slugify(topics.map(t => (t && t.title) || '').join('|'));
+
+    window._pragyaTopicState = {
+        courseTitle,
+        sourceKey,
+        syllabusVer,
+        topics,
+        activeIndex: 0,
+        lang,
+        pdfText,
+        currentContent: null,
+        cardIdx: 0,
+        isFlipped: false,
+        masteryMap: {}
+    };
+
+    await loadTopic(0, false, 'notes');
+}
+
+async function loadTopic(idx, forceRefresh = false, targetTab = null) {
+    const st = window._pragyaTopicState;
+    if (!st || !st.topics || !st.topics.length) return;
+
+    const reqId = ++_loadSeq;
+    const safeIdx = Math.max(0, Math.min(idx, st.topics.length - 1));
+    st.activeIndex = safeIdx;
+    st.currentContent = null;
+    st.cardIdx = 0;
+    st.isFlipped = false;
+    st.masteryMap = {};
+    window._activeStudyNotes = '';
+    window._mcqState = null;
+
+    const oldSummary = document.getElementById('mcq_score_summary');
+    if (oldSummary) oldSummary.classList.add('d-none');
+    const oldQuizBadge = document.getElementById('quizBadge');
+    if (oldQuizBadge) oldQuizBadge.classList.add('d-none');
+    const oldFcBadge = document.getElementById('flashcardCountBadge');
+    if (oldFcBadge) oldFcBadge.classList.add('d-none');
+
+    if (typeof window.stopVoiceTutor === 'function') window.stopVoiceTutor();
+    _renderStepper();
+    if (targetTab) switchTab(targetTab);
+
+    const topicObj = st.topics[safeIdx];
+    const idx1 = safeIdx + 1;
+    const total = st.topics.length;
+    const cKey = _contentKey(st.sourceKey, st.syllabusVer, topicObj.title, idx1, st.lang);
+
+    let content = null;
+    if (!forceRefresh) {
+        try {
+            const rawCached = localStorage.getItem(cKey);
+            if (rawCached) {
+                const parsed = JSON.parse(rawCached);
+                if (parsed && !parsed.is_client_fallback && parsed.notes && Array.isArray(parsed.flashcards) && Array.isArray(parsed.quiz)) {
+                    content = parsed;
+                }
+            }
+        } catch (_) { }
+    }
+
+    if (!content) {
+        const notesEl = document.getElementById('studyNotesContainer');
+        const fcEl = document.getElementById('flashcardDeckContainer');
+        const quizEl = document.getElementById('mcqContainer');
+        if (notesEl) notesEl.innerHTML = _buildSkeletonHTML('notes');
+        if (fcEl) fcEl.innerHTML = _buildSkeletonHTML('flashcards');
+        if (quizEl) quizEl.innerHTML = _buildSkeletonHTML('quiz');
+
+        const controller = new AbortController();
+        const tid = setTimeout(() => controller.abort(), 25000);
+        try {
+            const resp = await fetch(`${BACKEND}/topic_content`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    course_title: st.courseTitle,
+                    topic_title: topicObj.title,
+                    topic_index: idx1,
+                    total_topics: total,
+                    pdf_chunk: (topicObj.text_chunk || st.pdfText.slice(safeIdx * 4500, (safeIdx + 1) * 4500) || '').slice(0, 6000),
+                    language: st.lang,
+                    mode: 'all'
+                }),
+                signal: controller.signal
+            });
+            if (resp.ok) {
+                const data = await resp.json();
+                if (data && data.notes) content = data;
+            }
+        } catch (e) {
+            console.warn('[PragyaTopicEngine] Topic fetch fallback engaged:', e.message);
+        } finally {
+            clearTimeout(tid);
+        }
+    }
+
+    // Ignore superseded request before mutating cache or UI
+    if (reqId !== _loadSeq || window._pragyaTopicState !== st) return;
+
+    const fallbackContent = _localTopicContentFallback(st.courseTitle, topicObj, idx1, total, st.lang);
+    if (!content) {
+        content = fallbackContent;
+    } else {
+        if (!Array.isArray(content.flashcards) || content.flashcards.length === 0) {
+            content.flashcards = fallbackContent.flashcards;
+        }
+        if (!Array.isArray(content.quiz) || content.quiz.length === 0) {
+            content.quiz = fallbackContent.quiz;
+            content.quiz_source = 'offline_fallback';
+        }
+    }
+
+    if (!content.is_client_fallback) {
+        try {
+            localStorage.setItem(cKey, JSON.stringify(content));
+        } catch (_) { }
+    }
+
+    st.currentContent = content;
+    _renderStepper();
+    _renderNotesTab(content);
+    _renderFlashcardDeck();
+    _renderTopicQuiz(content);
+}
+
+function switchTab(tab) {
+    const tabs = ['notes', 'flashcards', 'quiz'];
+    tabs.forEach((t) => {
+        const btn = document.getElementById(`${t}-tab`);
+        const pane = document.getElementById(`${t}-pane`);
+        const active = t === tab;
+        if (btn) {
+            btn.classList.toggle('active', active);
+            btn.setAttribute('aria-selected', active ? 'true' : 'false');
+        }
+        if (pane) {
+            pane.classList.toggle('show', active);
+            pane.classList.toggle('active', active);
+            pane.style.setProperty('display', active ? 'block' : 'none', 'important');
+        }
+    });
+}
+
+function nextTopic(preferredTab = 'notes') {
+    const st = window._pragyaTopicState;
+    if (!st) return;
+    _markDone(st.sourceKey, st.syllabusVer, st.lang, st.activeIndex + 1);
+    if (st.activeIndex + 1 < st.topics.length) {
+        loadTopic(st.activeIndex + 1, false, preferredTab);
+        window.scrollTo({ top: 0, behavior: _preferredScrollBehavior() });
+    }
+}
+
+function prevTopic(preferredTab = 'notes') {
+    const st = window._pragyaTopicState;
+    if (!st || st.activeIndex <= 0) return;
+    loadTopic(st.activeIndex - 1, false, preferredTab);
+    window.scrollTo({ top: 0, behavior: _preferredScrollBehavior() });
+}
+
+function markCurrentCompleted() {
+    const st = window._pragyaTopicState;
+    if (!st) return;
+    _markDone(st.sourceKey, st.syllabusVer, st.lang, st.activeIndex + 1);
+    const doneSet = _getDoneSet(st.sourceKey, st.syllabusVer, st.lang);
+    _renderStepper();
+    const allDone = doneSet.size >= st.topics.length;
+    if (typeof Swal !== 'undefined') {
+        if (allDone) {
+            Swal.fire('Completed!', `You finished all ${st.topics.length} topics in ${st.courseTitle}.`, 'success');
+        } else {
+            Swal.fire('Topic Saved', `Marked Topic ${st.activeIndex + 1} complete (${doneSet.size}/${st.topics.length} done).`, 'info');
+        }
+    }
+}
+
+function flipCard() {
+    const st = window._pragyaTopicState;
+    if (!st || !st.currentContent) return;
+    st.isFlipped = !st.isFlipped;
+    const cardEl = document.getElementById('activeFlashcardCard');
+    if (cardEl) cardEl.classList.toggle('is-flipped', st.isFlipped);
+}
+
+function nextCard() {
+    const st = window._pragyaTopicState;
+    if (!st || !st.currentContent) return;
+    const total = (st.currentContent.flashcards || []).length || 1;
+    st.cardIdx = (st.cardIdx + 1) % total;
+    st.isFlipped = false;
+    _renderFlashcardDeck();
+}
+
+function prevCard() {
+    const st = window._pragyaTopicState;
+    if (!st || !st.currentContent) return;
+    const total = (st.currentContent.flashcards || []).length || 1;
+    st.cardIdx = (st.cardIdx - 1 + total) % total;
+    st.isFlipped = false;
+    _renderFlashcardDeck();
+}
+
+function markCardMastery(status) {
+    const st = window._pragyaTopicState;
+    if (!st || !st.currentContent) return;
+    st.masteryMap[st.cardIdx] = status;
+    const cards = st.currentContent.flashcards || [];
+    const masteredCount = Object.values(st.masteryMap).filter(v => v === 'got_it').length;
+    if (cards.length > 0 && masteredCount >= cards.length) {
         _markDone(st.sourceKey, st.syllabusVer, st.lang, st.activeIndex + 1);
-        if (st.activeIndex + 1 < st.topics.length) {
-            loadTopic(st.activeIndex + 1, false, preferredTab);
-            const stepper = document.getElementById('topicStepperWrapper');
-            if (stepper) stepper.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        }
-    }
-
-    function prevTopic(preferredTab = 'notes') {
-        const st = window._pragyaTopicState;
-        if (!st || st.activeIndex <= 0) return;
-        loadTopic(st.activeIndex - 1, false, preferredTab);
-    }
-
-    function markCurrentCompleted() {
-        const st = window._pragyaTopicState;
-        if (!st) return;
-        _markDone(st.sourceKey, st.syllabusVer, st.lang, st.activeIndex + 1);
-        const doneSet = _getDoneSet(st.sourceKey, st.syllabusVer, st.lang);
         _renderStepper();
-        const allDone = doneSet.size >= st.topics.length;
-        if (typeof Swal !== 'undefined') {
-            if (allDone) {
-                Swal.fire('Completed!', `You finished all ${st.topics.length} topics in ${st.courseTitle}.`, 'success');
-            } else {
-                Swal.fire('Topic Saved', `Marked Topic ${st.activeIndex + 1} complete (${doneSet.size}/${st.topics.length} done).`, 'info');
-            }
-        }
     }
-
-    function flipCard() {
-        const st = window._pragyaTopicState;
-        if (!st || !st.currentContent) return;
-        st.isFlipped = !st.isFlipped;
-        const cardEl = document.getElementById('activeFlashcardCard');
-        if (cardEl) cardEl.classList.toggle('is-flipped', st.isFlipped);
-    }
-
-    function nextCard() {
-        const st = window._pragyaTopicState;
-        if (!st || !st.currentContent) return;
-        const total = (st.currentContent.flashcards || []).length || 1;
-        st.cardIdx = (st.cardIdx + 1) % total;
+    const total = cards.length || 1;
+    if (st.cardIdx + 1 < total) {
+        st.cardIdx += 1;
         st.isFlipped = false;
-        _renderFlashcardDeck();
     }
+    _renderFlashcardDeck();
+}
 
-    function prevCard() {
-        const st = window._pragyaTopicState;
-        if (!st || !st.currentContent) return;
-        const total = (st.currentContent.flashcards || []).length || 1;
-        st.cardIdx = (st.cardIdx - 1 + total) % total;
-        st.isFlipped = false;
-        _renderFlashcardDeck();
-    }
+function answerQuiz(qi, oi) {
+    const st = window._pragyaTopicState;
+    const optsContainer = document.getElementById(`mcq_opts_${qi}`);
+    if (!optsContainer || optsContainer.dataset.answered || !st || !st.currentContent) return;
+    optsContainer.dataset.answered = '1';
 
-    function markCardMastery(status) {
-        const st = window._pragyaTopicState;
-        if (!st || !st.currentContent) return;
-        st.masteryMap[st.cardIdx] = status;
-        const cards = st.currentContent.flashcards || [];
-        const masteredCount = Object.values(st.masteryMap).filter(v => v === 'got_it').length;
-        if (cards.length > 0 && masteredCount >= cards.length) {
-            _markDone(st.sourceKey, st.syllabusVer, st.lang, st.activeIndex + 1);
-            _renderStepper();
+    const mcq = st.currentContent.quiz[qi];
+    if (!mcq) return;
+    const opts = Array.isArray(mcq.options) ? mcq.options : [];
+    const cleanCor = (mcq.correct_option || mcq.answer || '').toString().trim().toLowerCase();
+    const correctIdx = opts.findIndex(o => (o || '').toString().trim().toLowerCase() === cleanCor);
+    const isCorrect = correctIdx !== -1 && oi === correctIdx;
+
+    if (isCorrect) window._mcqState.score += 1;
+    window._mcqState.answered += 1;
+
+    optsContainer.querySelectorAll('.mcq-option').forEach((el, elIdx) => {
+        el.disabled = true;
+        if (elIdx === correctIdx) {
+            el.classList.remove('bg-white');
+            el.classList.add('bg-success', 'text-white', 'border-success', 'fw-bold');
+            el.insertAdjacentHTML('beforeend', ' <i class="fa-solid fa-circle-check float-end fs-5 mt-1"></i>');
+        } else if (elIdx === oi && !isCorrect) {
+            el.classList.remove('bg-white');
+            el.classList.add('bg-danger', 'text-white', 'border-danger');
+            el.insertAdjacentHTML('beforeend', ' <i class="fa-solid fa-circle-xmark float-end fs-5 mt-1"></i>');
         }
-        const total = cards.length || 1;
-        if (st.cardIdx + 1 < total) {
-            st.cardIdx += 1;
-            st.isFlipped = false;
-        }
-        _renderFlashcardDeck();
-    }
+    });
 
-    function answerQuiz(qi, oi) {
-        const st = window._pragyaTopicState;
-        const optsContainer = document.getElementById(`mcq_opts_${qi}`);
-        if (!optsContainer || optsContainer.dataset.answered || !st || !st.currentContent) return;
-        optsContainer.dataset.answered = '1';
-
-        const mcq = st.currentContent.quiz[qi];
-        if (!mcq) return;
-        const opts = Array.isArray(mcq.options) ? mcq.options : [];
-        const cleanCor = (mcq.correct_option || mcq.answer || '').toString().trim().toLowerCase();
-        const correctIdx = opts.findIndex(o => (o || '').toString().trim().toLowerCase() === cleanCor);
-        const isCorrect = correctIdx !== -1 && oi === correctIdx;
-
-        if (isCorrect) window._mcqState.score += 1;
-        window._mcqState.answered += 1;
-
-        optsContainer.querySelectorAll('.mcq-option').forEach((el, elIdx) => {
-            el.disabled = true;
-            if (elIdx === correctIdx) {
-                el.classList.remove('bg-white');
-                el.classList.add('bg-success', 'text-white', 'border-success', 'fw-bold');
-                el.insertAdjacentHTML('beforeend', ' <i class="fa-solid fa-circle-check float-end fs-5 mt-1"></i>');
-            } else if (elIdx === oi && !isCorrect) {
-                el.classList.remove('bg-white');
-                el.classList.add('bg-danger', 'text-white', 'border-danger');
-                el.insertAdjacentHTML('beforeend', ' <i class="fa-solid fa-circle-xmark float-end fs-5 mt-1"></i>');
-            }
-        });
-
-        const expBox = document.getElementById(`mcq_exp_${qi}`);
-        if (expBox) {
-            expBox.classList.remove('d-none');
-            expBox.innerHTML = `<i class="fa-solid fa-circle-info me-2 fs-5 float-start text-primary"></i>
+    const expBox = document.getElementById(`mcq_exp_${qi}`);
+    if (expBox) {
+        expBox.classList.remove('d-none');
+        expBox.innerHTML = `<i class="fa-solid fa-circle-info me-2 fs-5 float-start text-primary"></i>
                                 <div><strong>Explanation:</strong><br>${_escapeHtml(mcq.explanation || 'Grounded in topic notes.')}</div>`;
-        }
+    }
 
-        if (window._mcqState.answered === window._mcqState.total) {
-            _markDone(st.sourceKey, st.syllabusVer, st.lang, st.activeIndex + 1);
-            _renderStepper();
-            const summary = document.getElementById('mcq_score_summary');
-            if (summary) {
-                summary.classList.remove('d-none');
-                const pct = Math.round((window._mcqState.score / window._mcqState.total) * 100);
-                const msg = pct >= 70 ? 'Strong mastery of this topic!' : 'Review the topic flashcards and retake.';
-                const hasNext = st.activeIndex + 1 < st.topics.length;
-                const nextTitle = hasNext ? _escapeHtml(st.topics[st.activeIndex + 1].title) : '';
-                summary.innerHTML = `
+    if (window._mcqState.answered === window._mcqState.total) {
+        _markDone(st.sourceKey, st.syllabusVer, st.lang, st.activeIndex + 1);
+        _renderStepper();
+        const summary = document.getElementById('mcq_score_summary');
+        if (summary) {
+            summary.classList.remove('d-none');
+            const pct = Math.round((window._mcqState.score / window._mcqState.total) * 100);
+            const msg = pct >= 70 ? 'Strong mastery of this topic!' : 'Review the topic flashcards and retake.';
+            const hasNext = st.activeIndex + 1 < st.topics.length;
+            const nextTitle = hasNext ? _escapeHtml(st.topics[st.activeIndex + 1].title) : '';
+            summary.innerHTML = `
                     <div class="py-2">
                         <i class="fa-solid fa-trophy text-warning fa-2x mb-2"></i>
                         <h4 class="fw-bold mb-1">Topic ${st.activeIndex + 1} Quiz Complete!</h4>
@@ -1848,31 +1976,31 @@ window.PragyaTopicEngine = (function () {
                             </button>` : ''}
                         </div>
                     </div>`;
-                summary.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            }
+            summary.scrollIntoView({ behavior: _preferredScrollBehavior(), block: 'center' });
         }
     }
+}
 
-    function retakeQuiz() {
-        const st = window._pragyaTopicState;
-        if (st && st.currentContent) _renderTopicQuiz(st.currentContent);
-    }
+function retakeQuiz() {
+    const st = window._pragyaTopicState;
+    if (st && st.currentContent) _renderTopicQuiz(st.currentContent);
+}
 
-    return {
-        init,
-        loadTopic,
-        switchTab,
-        nextTopic,
-        prevTopic,
-        markCurrentCompleted,
-        flipCard,
-        nextCard,
-        prevCard,
-        markCardMastery,
-        answerQuiz,
-        retakeQuiz
-    };
-})();
+return {
+    init,
+    loadTopic,
+    switchTab,
+    nextTopic,
+    prevTopic,
+    markCurrentCompleted,
+    flipCard,
+    nextCard,
+    prevCard,
+    markCardMastery,
+    answerQuiz,
+    retakeQuiz
+};
+}) ();
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 function _defaultPathway(topic) {
@@ -1954,10 +2082,11 @@ window.sendPragyaQuery = async function () {
     historyEl.appendChild(aiMsg);
     historyEl.scrollTop = historyEl.scrollHeight;
 
+    const st = window._pragyaTopicState;
     const urlParams = new URLSearchParams(window.location.search);
-    const courseTitle = urlParams.get('course') || 'General Knowledge';
+    const courseTitle = (st && st.courseTitle) || document.getElementById('courseTitleDisplay')?.textContent || urlParams.get('course') || 'General Knowledge';
     const contextNotes = window._activeStudyNotes || '';
-    const lang = localStorage.getItem('selected_language') || 'en';
+    const lang = (st && st.lang) || urlParams.get('lang') || localStorage.getItem('selected_language') || 'en';
 
     try {
         const resp = await fetch(`${BACKEND}/pragya_chat`, {
@@ -2032,19 +2161,21 @@ window.renderSkillGaps = function () {
 
 // ─── Auto-init ────────────────────────────────────────────────────────────────
 document.addEventListener('DOMContentLoaded', () => {
-    // Apply current language translations
-    const lang = localStorage.getItem('selected_language') || 'en';
-    window.applyLanguage(lang);
+    try {
+        const lang = localStorage.getItem('selected_language') || 'en';
+        if (typeof window.applyLanguage === 'function') window.applyLanguage(lang);
 
-    if (window.location.pathname.includes('assessment.html')) {
-        window.renderDiagnosticQuiz();
-    }
-    if (window.location.pathname.includes('dashboard.html')) {
-        window.renderCoursePathway();
-    }
+        if (window.location.pathname.includes('assessment.html')) {
+            window.renderDiagnosticQuiz();
+        }
+        if (window.location.pathname.includes('dashboard.html')) {
+            window.renderCoursePathway();
+        }
 
-    // Render Skill Gaps if container exists
-    if (document.getElementById('skillBarsContainer')) {
-        window.renderSkillGaps();
+        if (document.getElementById('skillBarsContainer')) {
+            window.renderSkillGaps();
+        }
+    } catch (err) {
+        console.error('[ui_logic bootstrap error]', err);
     }
 });

@@ -13,10 +13,10 @@ sys.path.append(os.path.join(os.path.dirname(__file__), "ml"))
 # ─── Load .env BEFORE importing ai_engine so GEMINI_API_KEY is available ─────
 load_dotenv()
 
-from fastapi import FastAPI, UploadFile, File, Depends, HTTPException
+from fastapi import FastAPI, UploadFile, File, Depends, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
 from typing import List, Optional, Dict, Any
 import sqlite3
@@ -390,6 +390,17 @@ def get_telemetry_summary() -> Dict[str, Any]:
 # ═══════════════════════════════════════════════════════════════════════════════
 
 app = FastAPI(title="Karmayogi Pragya API")
+
+
+@app.middleware("http")
+async def add_static_cache_headers(request: Request, call_next):
+    """Prevent browsers from caching stale HTML/JS/CSS across Render deployments."""
+    response = await call_next(request)
+    path = request.url.path.lower()
+    if path == "/" or path.endswith((".html", ".js", ".css")):
+        response.headers["Cache-Control"] = "no-cache, must-revalidate"
+    return response
+
 
 app.add_middleware(
     CORSMiddleware,
@@ -1158,16 +1169,26 @@ async def upload_document(file: UploadFile = File(...)):
 # ═══════════════════════════════════════════════════════════════════════════════
 # IMPORTANT: These routes MUST be defined AFTER all /api/* routes.
 
-@app.get("/")
+@app.api_route("/", methods=["GET", "HEAD"])
 def serve_root():
-    """Serve login.html as the default landing page."""
+    """Serve login.html as the default landing page (supports GET and Render HEAD / probes)."""
     return FileResponse(os.path.join(FRONTEND_DIR, "login.html"), media_type="text/html")
+
+
+@app.api_route("/favicon.ico", methods=["GET", "HEAD"])
+def serve_favicon():
+    """Serve site icon to eliminate browser /favicon.ico 404 noise."""
+    logo_path = os.path.join(FRONTEND_DIR, "logo.png")
+    if os.path.isfile(logo_path):
+        return FileResponse(logo_path, media_type="image/png")
+    return Response(status_code=204)
 
 
 @app.get("/{page_name}.html")
 def serve_html_page(page_name: str):
     """Serve any frontend HTML page by name (e.g., /dashboard.html)."""
-    filepath = os.path.join(FRONTEND_DIR, f"{page_name}.html")
+    safe_name = os.path.basename(page_name)
+    filepath = os.path.join(FRONTEND_DIR, f"{safe_name}.html")
     if os.path.isfile(filepath):
         return FileResponse(filepath, media_type="text/html")
     # Fall back to login page for unknown routes
