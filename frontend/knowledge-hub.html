@@ -31,14 +31,14 @@
     <!-- FontAwesome 6 -->
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
     <!-- Custom CSS -->
-    <link href="./css/style.css?v=20261217" rel="stylesheet">
+    <link href="./css/style.css?v=20261217c" rel="stylesheet">
 
     <!-- Scripts (Deferred in head before inline init) -->
     <script defer src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/marked@15.0.12/marked.min.js"></script>
-    <script defer src="./js/auth.js?v=20261217"></script>
-    <script defer src="./js/apple_scroll.js?v=20261217"></script>
-    <script defer src="./js/ui_logic.js?v=20261217"></script>
+    <script defer src="./js/auth.js?v=20261217c"></script>
+    <script defer src="./js/apple_scroll.js?v=20261217c"></script>
+    <script defer src="./js/ui_logic.js?v=20261217c"></script>
 </head>
 
 <body>
@@ -99,8 +99,7 @@
                             <p class="text-muted small">Upload a custom PDF or manual. We'll extract theoretical notes
                                 and generate an assessment directly from it.</p>
 
-                            <div id="dropZone" class="border-dashed my-4 p-5"
-                                style="border: 2px dashed #E2E8F0; border-radius: 12px; cursor: pointer; transition: all 0.3s;">
+                            <div id="dropZone" class="border-dashed my-4">
                                 <i class="fa-solid fa-cloud-arrow-up fa-3x text-muted mb-3"></i>
                                 <h5 class="text-primary">Drag & Drop your PDF here</h5>
                                 <p class="text-muted">or click to browse</p>
@@ -137,7 +136,12 @@
                                 Topic 1 · Loading...
                             </span>
                         </div>
-                        <div class="topic-stepper-track" id="topicStepperTrack"></div>
+                        <div class="topic-stepper-track" id="topicStepperTrack">
+                            <span class="skeleton-block skeleton-pill"></span>
+                            <span class="skeleton-block skeleton-pill"></span>
+                            <span class="skeleton-block skeleton-pill"></span>
+                            <span class="skeleton-block skeleton-pill"></span>
+                        </div>
                     </div>
 
                     <ul class="nav nav-tabs mb-3" id="knowledgeTabs" role="tablist">
@@ -202,13 +206,24 @@
                                     </select>
                                 </div>
                             </div>
-                            <div id="studyNotesContainer" class="study-markdown-body"></div>
+                            <div id="studyNotesContainer" class="study-markdown-body">
+                                <div class="py-2">
+                                    <div class="skeleton-block skeleton-line mb-3" style="width: 58%; height: 26px;"></div>
+                                    <div class="skeleton-block skeleton-line mb-2" style="width: 94%;"></div>
+                                    <div class="skeleton-block skeleton-line mb-2" style="width: 88%;"></div>
+                                    <div class="skeleton-card mt-3" style="height: 130px;"></div>
+                                </div>
+                            </div>
                         </div>
 
                         <!-- Tab 2: Topic Flashcards -->
                         <div class="tab-pane fade p-4 bg-white border rounded shadow-sm" id="flashcards-pane"
                             role="tabpanel" style="display: none;">
-                            <div id="flashcardDeckContainer"></div>
+                            <div id="flashcardDeckContainer">
+                                <div class="p-2">
+                                    <div class="skeleton-card mx-auto" style="max-width:720px;height:270px;"></div>
+                                </div>
+                            </div>
                         </div>
 
                         <!-- Tab 3: Topic Practice Quiz -->
@@ -228,7 +243,12 @@
                                     <i class="fa-solid fa-rotate-right me-1"></i> Regenerate Topic Quiz
                                 </button>
                             </div>
-                            <div id="mcqContainer"></div>
+                            <div id="mcqContainer">
+                                <div class="p-2">
+                                    <div class="skeleton-card mb-3" style="height:170px;"></div>
+                                    <div class="skeleton-card" style="height:170px;"></div>
+                                </div>
+                            </div>
                             <div id="mcq_score_summary"
                                 class="alert alert-success d-none fw-semibold mt-4 fs-5 text-center shadow-sm"></div>
                         </div>
@@ -244,41 +264,45 @@
         window._lastUploadedCourseTitle = '';
 
         document.addEventListener('DOMContentLoaded', () => {
-            const user = (typeof getUserSession === 'function') ? getUserSession() : {};
-            if (typeof applyLanguage === 'function') applyLanguage(user.language);
-
-            // Purge legacy v1 caches containing raw unformatted markdown
             try {
-                Object.keys(localStorage).forEach((k) => {
-                    if (k.startsWith('study_notes_')) localStorage.removeItem(k);
-                });
-            } catch (_) {}
+                const user = (typeof getUserSession === 'function') ? getUserSession() : {};
+                if (typeof applyLanguage === 'function') applyLanguage(user.language);
 
-            const dropZone = document.getElementById('dropZone');
-            const fileInput = document.getElementById('pdfUpload');
+                // Purge legacy v1 caches containing raw unformatted markdown
+                try {
+                    Object.keys(localStorage).forEach((k) => {
+                        if (k.startsWith('study_notes_')) localStorage.removeItem(k);
+                    });
+                } catch (_) {}
 
-            if (dropZone && fileInput) {
-                dropZone.addEventListener('click', () => fileInput.click());
+                const dropZone = document.getElementById('dropZone');
+                const fileInput = document.getElementById('pdfUpload');
 
-                dropZone.addEventListener('dragover', (e) => {
-                    e.preventDefault();
-                    dropZone.classList.add('bg-light');
-                });
+                if (dropZone && fileInput) {
+                    dropZone.addEventListener('click', () => fileInput.click());
 
-                dropZone.addEventListener('dragleave', () => {
-                    dropZone.classList.remove('bg-light');
-                });
+                    dropZone.addEventListener('dragover', (e) => {
+                        e.preventDefault();
+                        dropZone.classList.add('bg-light');
+                    });
 
-                dropZone.addEventListener('drop', (e) => {
-                    e.preventDefault();
-                    dropZone.classList.remove('bg-light');
-                    if (e.dataTransfer.files.length) {
-                        fileInput.files = e.dataTransfer.files;
-                        updateFileDisplay();
-                    }
-                });
+                    dropZone.addEventListener('dragleave', () => {
+                        dropZone.classList.remove('bg-light');
+                    });
 
-                fileInput.addEventListener('change', updateFileDisplay);
+                    dropZone.addEventListener('drop', (e) => {
+                        e.preventDefault();
+                        dropZone.classList.remove('bg-light');
+                        if (e.dataTransfer.files.length) {
+                            fileInput.files = e.dataTransfer.files;
+                            updateFileDisplay();
+                        }
+                    });
+
+                    fileInput.addEventListener('change', updateFileDisplay);
+                }
+            } catch (err) {
+                console.error('[knowledge-hub.html DOMContentLoaded error]', err);
             }
         });
 
@@ -320,10 +344,11 @@
             window._lastUploadedCourseTitle = courseTitle;
 
             let uploadTimeoutId = null;
+            const apiBase = (typeof BACKEND !== 'undefined') ? BACKEND : (window.location.origin + '/api/v1');
             try {
                 const uploadController = new AbortController();
                 uploadTimeoutId = setTimeout(() => uploadController.abort(), 15000);
-                const uploadResp = await fetch(`${BACKEND}/upload_document`, {
+                const uploadResp = await fetch(`${apiBase}/upload_document`, {
                     method: 'POST',
                     body: formData,
                     signal: uploadController.signal
@@ -362,7 +387,10 @@
                 const coverageNote = isTruncated
                     ? `<span class="badge bg-warning-subtle text-dark border border-warning-subtle ms-2">Bounded extract: first ${pagesProcessed} of ${pageCount} pages</span>`
                     : '';
-                statusEl.innerHTML = `<span class="text-success"><i class="fa-solid fa-circle-check me-1"></i> Ready! Studying Topic 1 of ${window._pragyaTopicState.topics.length}. Click <strong>Next Topic</strong> at the bottom of Notes, Flashcards, or Quiz to advance on demand.${coverageNote}</span>`;
+                const loadedTopicCount = (window._pragyaTopicState && Array.isArray(window._pragyaTopicState.topics))
+                    ? window._pragyaTopicState.topics.length
+                    : (topics ? topics.length : 6);
+                statusEl.innerHTML = `<span class="text-success"><i class="fa-solid fa-circle-check me-1"></i> Ready! Studying Topic 1 of ${loadedTopicCount}. Click <strong>Next Topic</strong> at the bottom of Notes, Flashcards, or Quiz to advance on demand.${coverageNote}</span>`;
             } catch (err) {
                 console.warn("Upload fallback engaged:", err);
                 document.getElementById('resultsSection').classList.remove('d-none');

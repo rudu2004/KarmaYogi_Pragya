@@ -32,6 +32,12 @@ function renderRadarChart(canvasId, topic) {
     }).join('');
 }
 
+function _escapeSkillHtml(str) {
+    const d = document.createElement('div');
+    d.textContent = (str || '').toString();
+    return d.innerHTML;
+}
+
 function _renderSkillCard(skillName, percentage, isHi = false) {
     let badgeClass = 'bg-danger text-white';
     let badgeIcon = 'fa-triangle-exclamation';
@@ -54,7 +60,7 @@ function _renderSkillCard(skillName, percentage, isHi = false) {
     <div class="p-3 rounded border bg-light shadow-sm">
         <div class="d-flex justify-content-between align-items-center mb-2">
             <span class="fw-bold text-dark fs-6">
-                ${skillName}
+                ${_escapeSkillHtml(skillName)}
             </span>
             <span class="badge ${badgeClass} px-2 py-1 rounded-pill small">
                 <i class="fa-solid ${badgeIcon} me-1"></i>${statusText}
@@ -79,7 +85,11 @@ window.renderRadarChart = renderRadarChart;
 
 // Auto-initialize if container exists
 document.addEventListener('DOMContentLoaded', () => {
-    if (document.getElementById('competencyListContainer') || document.getElementById('competencyRadarChart')) {
-        renderRadarChart('competencyListContainer', localStorage.getItem('user_topic') || 'statistics');
+    try {
+        if (document.getElementById('competencyListContainer') || document.getElementById('competencyRadarChart')) {
+            renderRadarChart('competencyListContainer', localStorage.getItem('user_topic') || 'statistics');
+        }
+    } catch (err) {
+        console.error('[charts.js DOMContentLoaded error]', err);
     }
 });

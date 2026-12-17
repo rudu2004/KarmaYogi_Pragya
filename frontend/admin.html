@@ -364,7 +364,7 @@
     </div>
 
     <!-- ═══ AUTH & UI SCRIPTS ═══ -->
-    <script src="./js/auth.js?v=20261217"></script>
+    <script src="./js/auth.js?v=20261217c"></script>
     <script>
     // ─── EMBEDDED FALLBACK DATA ──────────────────────────────────────────
     // Identical structure to /api/telemetry/summary response.
@@ -418,8 +418,12 @@
 
     // ─── INIT ─────────────────────────────────────────────────────────────
     document.addEventListener('DOMContentLoaded', () => {
-        showSkeletons();
-        fetchAndRender();
+        try {
+            showSkeletons();
+            fetchAndRender();
+        } catch (err) {
+            console.error('[admin.html DOMContentLoaded error]', err);
+        }
     });
 
     async function fetchAndRender() {
@@ -596,13 +600,13 @@
         tbody.innerHTML = interventions.map((v, i) => {
             const dateStr = v.assessed_on ? new Date(v.assessed_on).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : 'N/A';
             const isAssigned = (v.intervention_status || '').toLowerCase() === 'assigned';
-            const safeName = String(v.name || '').replace(/'/g, "\\'");
-            const safeDomain = String(v.competency_domain || '').replace(/'/g, "\\'");
+            const escAttr = (val) => String(val || '').replace(/[<>&"']/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;' }[c]));
             const oid = v.officer_id || v.id;
             const actionCell = isAssigned
                 ? `<span class="badge badge-proficient"><i class="fa-solid fa-circle-check text-[10px]"></i> Assigned</span>`
                 : `<button class="text-xs font-semibold text-blue-700 hover:text-blue-900 bg-blue-50 hover:bg-blue-100 px-3 py-1.5 rounded-lg transition-colors"
-                           onclick="assignIntervention(${oid}, '${safeDomain}', '${safeName}', this)">
+                           data-oid="${escAttr(oid)}" data-domain="${escAttr(v.competency_domain)}" data-name="${escAttr(v.name)}"
+                           onclick="assignIntervention(this.dataset.oid, this.dataset.domain, this.dataset.name, this)">
                        <i class="fa-solid fa-paper-plane text-[10px] mr-1"></i>Assign Course
                    </button>`;
 

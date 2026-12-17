@@ -33,7 +33,7 @@
     <!-- Chart.js -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <!-- Custom CSS -->
-    <link href="./css/style.css?v=20261217" rel="stylesheet">
+    <link href="./css/style.css?v=20261217c" rel="stylesheet">
     <style>
         .chart-legend-box {
             display: inline-block; width: 14px; height: 14px; border-radius: 3px; margin-right: 6px; vertical-align: middle;
@@ -159,16 +159,18 @@
         </div>
     </div>
 
-    <script src="./js/auth.js?v=20261217"></script>
-    <script src="./js/apple_scroll.js?v=20261217"></script>
-    <script src="./js/ui_logic.js?v=20261217"></script>
+    <script src="./js/auth.js?v=20261217c"></script>
+    <script src="./js/apple_scroll.js?v=20261217c"></script>
+    <script src="./js/ui_logic.js?v=20261217c"></script>
     <script>
         document.addEventListener('DOMContentLoaded', () => {
-            const user = getUserSession();
-            if (user.topic) {
-                document.getElementById('topicDisplay').textContent = user.topic;
-            }
-            if (typeof applyLanguage === 'function') applyLanguage(user.language);
+            try {
+                const user = (typeof getUserSession === 'function') ? getUserSession() : {};
+                const topicEl = document.getElementById('topicDisplay');
+                if (user.topic && topicEl) {
+                    topicEl.textContent = user.topic;
+                }
+                if (typeof applyLanguage === 'function') applyLanguage(user.language);
 
             // ─── MoSPI Competency Domain Data ───────────────────────────────
             const defaultDomains = [
@@ -221,70 +223,75 @@
             const barColors = domains.map(d => getBarColor(d.score, d.benchmark));
 
             // ─── Render Chart.js Grouped Bar ────────────────────────────────
-            const ctx = document.getElementById('skillGapChart').getContext('2d');
-            new Chart(ctx, {
-                type: 'bar',
-                data: {
-                    labels: labels,
-                    datasets: [
-                        {
-                            label: 'Your Score',
-                            data: scores,
-                            backgroundColor: barColors,
-                            borderColor: barColors.map(c => c.replace('0.85', '1')),
-                            borderWidth: 1,
-                            borderRadius: 6,
-                            barPercentage: 0.6
-                        },
-                        {
-                            label: 'Benchmark Target',
-                            data: benchmarks,
-                            backgroundColor: 'rgba(220,53,69,0.12)',
-                            borderColor: 'rgba(220,53,69,0.6)',
-                            borderWidth: 2,
-                            borderDash: [6, 3],
-                            borderRadius: 6,
-                            barPercentage: 0.6
-                        }
-                    ]
-                },
-                options: {
-                    indexAxis: 'y',
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    plugins: {
-                        legend: { display: false },
-                        tooltip: {
-                            callbacks: {
-                                afterLabel: function(ctx) {
-                                    if (ctx.datasetIndex === 0) {
-                                        const gap = benchmarks[ctx.dataIndex] - ctx.raw;
-                                        return gap > 0 ? 'Gap: -' + gap + 'pp (needs improvement)' : '\u2713 Above benchmark by +' + Math.abs(gap) + 'pp';
+            const chartCanvas = document.getElementById('skillGapChart');
+            if (chartCanvas && typeof Chart === 'function') {
+                const ctx = chartCanvas.getContext('2d');
+                new Chart(ctx, {
+                    type: 'bar',
+                    data: {
+                        labels: labels,
+                        datasets: [
+                            {
+                                label: 'Your Score',
+                                data: scores,
+                                backgroundColor: barColors,
+                                borderColor: barColors.map(c => c.replace('0.85', '1')),
+                                borderWidth: 1,
+                                borderRadius: 6,
+                                barPercentage: 0.6
+                            },
+                            {
+                                label: 'Benchmark Target',
+                                data: benchmarks,
+                                backgroundColor: 'rgba(220,53,69,0.12)',
+                                borderColor: 'rgba(220,53,69,0.6)',
+                                borderWidth: 2,
+                                borderDash: [6, 3],
+                                borderRadius: 6,
+                                barPercentage: 0.6
+                            }
+                        ]
+                    },
+                    options: {
+                        indexAxis: 'y',
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: { display: false },
+                            tooltip: {
+                                callbacks: {
+                                    afterLabel: function(ctx) {
+                                        if (ctx.datasetIndex === 0) {
+                                            const gap = benchmarks[ctx.dataIndex] - ctx.raw;
+                                            return gap > 0 ? 'Gap: -' + gap + 'pp (needs improvement)' : '\u2713 Above benchmark by +' + Math.abs(gap) + 'pp';
+                                        }
+                                        return '';
                                     }
-                                    return '';
                                 }
                             }
-                        }
-                    },
-                    scales: {
-                        x: {
-                            beginAtZero: true,
-                            max: 100,
-                            grid: { color: 'rgba(0,0,0,0.05)' },
-                            ticks: { callback: v => v + '%', font: { size: 12 } },
-                            title: { display: true, text: 'Proficiency (%)', font: { size: 13, weight: 'bold' } }
                         },
-                        y: {
-                            grid: { display: false },
-                            ticks: { font: { size: 12, weight: '500' }, padding: 8 }
+                        scales: {
+                            x: {
+                                beginAtZero: true,
+                                max: 100,
+                                grid: { color: 'rgba(0,0,0,0.05)' },
+                                ticks: { callback: v => v + '%', font: { size: 12 } },
+                                title: { display: true, text: 'Proficiency (%)', font: { size: 13, weight: 'bold' } }
+                            },
+                            y: {
+                                grid: { display: false },
+                                ticks: { font: { size: 12, weight: '500' }, padding: 8 }
+                            }
+                        },
+                        animation: {
+                            duration: 1200,
+                            easing: 'easeOutQuart'
                         }
-                    },
-                    animation: {
-                        duration: 1200,
-                        easing: 'easeOutQuart'
                     }
-                }
-            });
+                });
+            } else if (chartCanvas && chartCanvas.parentElement) {
+                chartCanvas.parentElement.innerHTML = '<div class="alert alert-info mb-0">Chart visualization unavailable offline. Priority gap breakdown is shown below.</div>';
+            }
 
             // ─── Deficit Priority Table ─────────────────────────────────────
             const deficits = domains
@@ -300,9 +307,13 @@
                                    : d.gap >= 15 ? '<span class="badge bg-warning text-dark">High</span>'
                                    : '<span class="badge bg-info">Moderate</span>';
                     const row = document.createElement('tr');
-                    row.innerHTML = '<td>' + d.name + '</td><td>' + d.score + '%</td><td>' + d.benchmark + '%</td><td class="text-danger fw-bold">-' + d.gap + 'pp</td><td>' + priority + '</td>';
+                    const escName = String(d.name || '').replace(/[<>&"']/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;' }[c]));
+                    row.innerHTML = '<td>' + escName + '</td><td>' + d.score + '%</td><td>' + d.benchmark + '%</td><td class="text-danger fw-bold">-' + d.gap + 'pp</td><td>' + priority + '</td>';
                     tbody.appendChild(row);
                 });
+            }
+            } catch (err) {
+                console.error('[skill-gap.html DOMContentLoaded error]', err);
             }
         });
     </script>

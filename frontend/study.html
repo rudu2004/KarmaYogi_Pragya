@@ -33,16 +33,16 @@
     <!-- SweetAlert2 CSS -->
     <link href="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.min.css" rel="stylesheet">
     <!-- Custom CSS -->
-    <link href="./css/style.css?v=20261217" rel="stylesheet">
+    <link href="./css/style.css?v=20261217c" rel="stylesheet">
 
     <!-- Scripts (Deferred) -->
     <script defer src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/marked@15.0.12/marked.min.js"></script>
-    <script defer src="./js/auth.js?v=20261217"></script>
-    <script defer src="./js/api.js?v=20261217"></script>
-    <script defer src="./js/apple_scroll.js?v=20261217"></script>
-    <script defer src="./js/ui_logic.js?v=20261217"></script>
+    <script defer src="./js/auth.js?v=20261217c"></script>
+    <script defer src="./js/api.js?v=20261217c"></script>
+    <script defer src="./js/apple_scroll.js?v=20261217c"></script>
+    <script defer src="./js/ui_logic.js?v=20261217c"></script>
 </head>
 
 <body>
@@ -199,7 +199,8 @@
                                 </div>
                                 <div id="studyNotesContainer" class="study-markdown-body">
                                     <div class="py-2">
-                                        <div class="skeleton-block skeleton-line mb-3" style="width: 58%; height: 26px;"></div>
+                                        <div class="skeleton-block skeleton-line mb-3"
+                                            style="width: 58%; height: 26px;"></div>
                                         <div class="skeleton-block skeleton-line mb-2" style="width: 94%;"></div>
                                         <div class="skeleton-block skeleton-line mb-2" style="width: 88%;"></div>
                                         <div class="skeleton-block skeleton-line mb-4" style="width: 76%;"></div>
@@ -215,9 +216,12 @@
                         <div class="card card-karmayogi">
                             <div class="card-body p-4">
                                 <div id="flashcardDeckContainer">
-                                    <div class="text-center p-5 text-muted">
-                                        <i class="fa-solid fa-clone fa-2x text-primary mb-2"></i>
-                                        <p>Active-recall flashcards load automatically with the active topic.</p>
+                                    <div class="p-2">
+                                        <div class="d-flex justify-content-between align-items-center mb-3">
+                                            <span class="skeleton-block" style="width:140px;height:28px;"></span>
+                                            <span class="skeleton-block" style="width:180px;height:20px;"></span>
+                                        </div>
+                                        <div class="skeleton-card mx-auto" style="max-width:720px;height:280px;"></div>
                                     </div>
                                 </div>
                             </div>
@@ -243,7 +247,12 @@
                                         <i class="fa-solid fa-rotate-right me-1"></i> Regenerate Topic
                                     </button>
                                 </div>
-                                <div id="mcqContainer"></div>
+                                <div id="mcqContainer">
+                                    <div class="p-2">
+                                        <div class="skeleton-card mb-3" style="height:170px;"></div>
+                                        <div class="skeleton-card" style="height:170px;"></div>
+                                    </div>
+                                </div>
                                 <div id="mcq_score_summary"
                                     class="alert alert-success d-none fw-semibold mt-4 text-center shadow-sm"></div>
                             </div>

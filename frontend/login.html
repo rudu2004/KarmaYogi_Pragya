@@ -447,7 +447,7 @@
 
         // Redirect based on role and intake flow
         setTimeout(() => {
-            if (user.role === 'supervisor') {
+            if (user.role === 'supervisor' || user.role === 'admin') {
                 window.location.href = 'admin.html';
             } else {
                 const hasAssessment = sessionStorage.getItem('assessment_completed') === 'true' || localStorage.getItem('assessment_completed') === 'true' || localStorage.getItem('diagnostic_completed') === 'true';

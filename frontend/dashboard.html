@@ -31,17 +31,17 @@
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.min.css" rel="stylesheet">
-    <link href="./css/style.css?v=20261217" rel="stylesheet">
+    <link href="./css/style.css?v=20261217c" rel="stylesheet">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
 
     <script defer src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-    <script defer src="./js/auth.js?v=20261217"></script>
-    <script defer src="./js/api.js?v=20261217"></script>
-    <script defer src="./js/charts.js?v=20261217"></script>
-    <script defer src="./js/apple_scroll.js?v=20261217"></script>
-    <script defer src="./js/ui_logic.js?v=20261217"></script>
+    <script defer src="./js/auth.js?v=20261217c"></script>
+    <script defer src="./js/api.js?v=20261217c"></script>
+    <script defer src="./js/charts.js?v=20261217c"></script>
+    <script defer src="./js/apple_scroll.js?v=20261217c"></script>
+    <script defer src="./js/ui_logic.js?v=20261217c"></script>
 </head>
 <body>
     <div id="sidebarBackdrop" class="sidebar-backdrop" onclick="toggleMobileSidebar()"></div>
@@ -90,7 +90,7 @@
                     <h2 class="mb-1"><span data-i18n="welcome">Welcome</span>, <span id="userNameDisplay">Learner</span></h2>
                     <p class="text-muted small mb-0">Continuous Competency Acceleration &amp; iGOT Remediation Workspace</p>
                 </div>
-                <div class="d-flex gap-2">
+                <div class="d-flex gap-2 flex-wrap">
                     <a href="index.html" class="btn btn-outline-primary shadow-sm">
                         <i class="fa-solid fa-rotate me-1"></i> New Diagnostic
                     </a>
@@ -157,7 +157,7 @@
         </div>
 
         <!-- Hidden Certificate Template Container -->
-        <div id="certificateContainer" style="position: absolute; top: 0; left: 0; width: 800px; opacity: 0; pointer-events: none; z-index: -999; background: #ffffff; padding: 35px; color: #0A1628;">
+        <div id="certificateContainer" style="position: fixed; top: 0; left: 0; width: 800px; opacity: 0; pointer-events: none; z-index: -999; background: #ffffff; padding: 35px; color: #0A1628;">
             <div style="border: 15px solid #D97706; padding: 20px; text-align: center; position: relative;">
                 <div style="border: 2px solid #0A1628; padding: 30px;">
                     <div style="display: flex; justify-content: center; align-items: center; gap: 24px; margin-bottom: 20px;">
@@ -217,22 +217,31 @@
 
     <script>
         document.addEventListener('DOMContentLoaded', () => {
-            let user = {};
-            try { user = (typeof getUserSession === 'function') ? getUserSession() : JSON.parse(sessionStorage.getItem('pragya_user') || '{}'); } catch {}
+            try {
+                let user = {};
+                try { user = (typeof getUserSession === 'function') ? getUserSession() : JSON.parse(sessionStorage.getItem('pragya_user') || '{}'); } catch (_) {}
 
-            const displayName = user.fullName || user.full_name || user.name || 'Learner';
-            document.getElementById('userNameDisplay').textContent = displayName;
-            const desigEl = document.getElementById('topbarDesig');
-            if (desigEl) desigEl.textContent = user.designation || '';
+                const displayName = user.fullName || user.full_name || user.name || 'Learner';
+                const nameEl = document.getElementById('userNameDisplay');
+                if (nameEl) nameEl.textContent = displayName;
+                const desigEl = document.getElementById('topbarDesig');
+                if (desigEl) desigEl.textContent = user.designation || '';
 
-            const activeTopic = localStorage.getItem('user_topic') || user.topic || user.department || 'Statistical Analysis';
-            document.getElementById('topicDisplay').textContent = activeTopic;
-            document.getElementById('heroTopicDisplay').textContent = activeTopic;
-            document.getElementById('heroScoreDisplay').textContent = (localStorage.getItem('diagnostic_score') || user.score || '0') + '%';
-            document.getElementById('heroLevelDisplay').textContent = localStorage.getItem('skill_level') || user.level || 'Beginner';
+                const activeTopic = localStorage.getItem('user_topic') || user.topic || user.department || 'Statistical Analysis';
+                const topicEl = document.getElementById('topicDisplay');
+                if (topicEl) topicEl.textContent = activeTopic;
+                const heroTopicEl = document.getElementById('heroTopicDisplay');
+                if (heroTopicEl) heroTopicEl.textContent = activeTopic;
+                const heroScoreEl = document.getElementById('heroScoreDisplay');
+                if (heroScoreEl) heroScoreEl.textContent = (localStorage.getItem('diagnostic_score') || user.score || '0') + '%';
+                const heroLevelEl = document.getElementById('heroLevelDisplay');
+                if (heroLevelEl) heroLevelEl.textContent = localStorage.getItem('skill_level') || user.level || 'Beginner';
 
-            if (typeof applyLanguage === 'function') applyLanguage(user.language || localStorage.getItem('selected_language') || 'en');
-            if (typeof window.renderCoursePathway === 'function') window.renderCoursePathway();
+                if (typeof applyLanguage === 'function') applyLanguage(user.language || localStorage.getItem('selected_language') || 'en');
+                if (typeof window.renderCoursePathway === 'function') window.renderCoursePathway();
+            } catch (err) {
+                console.error('[dashboard.html DOMContentLoaded error]', err);
+            }
         });
     </script>
 </body>

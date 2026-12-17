@@ -53,29 +53,33 @@
 
     // ─── 3. Dynamic DOM Mutation Observer for Injected Content ───────────────────
     document.addEventListener('DOMContentLoaded', () => {
-        window.observeNewElements();
+        try {
+            window.observeNewElements();
 
-        // Observe dynamic container updates (Quiz questions, MCQs, Pathway cards)
-        const liveContainers = [
-            document.getElementById('quizContainer'),
-            document.getElementById('pathwayCards'),
-            document.getElementById('studyNotesContainer'),
-            document.getElementById('mcqContainer'),
-            document.getElementById('skillBarsContainer')
-        ].filter(Boolean);
+            // Observe dynamic container updates (Quiz questions, MCQs, Pathway cards)
+            const liveContainers = [
+                document.getElementById('quizContainer'),
+                document.getElementById('pathwayCards'),
+                document.getElementById('studyNotesContainer'),
+                document.getElementById('mcqContainer'),
+                document.getElementById('skillBarsContainer')
+            ].filter(Boolean);
 
-        if (window.MutationObserver) {
-            const mutObserver = new MutationObserver((mutations) => {
-                mutations.forEach(mutation => {
-                    if (mutation.addedNodes.length > 0) {
-                        window.observeNewElements(mutation.target);
-                    }
+            if (window.MutationObserver) {
+                const mutObserver = new MutationObserver((mutations) => {
+                    mutations.forEach(mutation => {
+                        if (mutation.addedNodes.length > 0) {
+                            window.observeNewElements(mutation.target);
+                        }
+                    });
                 });
-            });
 
-            liveContainers.forEach(container => {
-                mutObserver.observe(container, { childList: true, subtree: true });
-            });
+                liveContainers.forEach(container => {
+                    mutObserver.observe(container, { childList: true, subtree: true });
+                });
+            }
+        } catch (err) {
+            console.error('[apple_scroll.js DOMContentLoaded error]', err);
         }
     });
 
