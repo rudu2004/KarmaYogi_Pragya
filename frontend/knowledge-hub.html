@@ -37,9 +37,9 @@
     <!-- Scripts (Deferred in head before inline init) -->
     <script defer src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/marked@15.0.12/marked.min.js"></script>
-    <script defer src="./js/auth.js?v=20261217f"></script>
-    <script defer src="./js/apple_scroll.js?v=20261217f"></script>
-    <script defer src="./js/ui_logic.js?v=20261217f"></script>
+    <script defer src="./js/auth.js?v=20261217g"></script>
+    <script defer src="./js/apple_scroll.js?v=20261217g"></script>
+    <script defer src="./js/ui_logic.js?v=20261217g"></script>
 </head>
 
 <body>
@@ -358,7 +358,7 @@
             const formData = new FormData();
             formData.append("file", file);
             const courseTitle = file.name.replace(/\.pdf$/i, '');
-            const userLang = (typeof getUserSession === 'function' && getUserSession().language) || localStorage.getItem('selected_language') || 'en';
+            let userLang = 'en';
 
             window._lastUploadedPdfText = '';
             window._lastUploadedCourseTitle = courseTitle;
@@ -366,6 +366,11 @@
             let uploadTimeoutId = null;
             const apiBase = (typeof BACKEND !== 'undefined') ? BACKEND : (window.location.origin + '/api/v1');
             try {
+                try {
+                    userLang = (typeof getUserSession === 'function' && getUserSession().language) || localStorage.getItem('selected_language') || 'en';
+                } catch (_) {
+                    userLang = localStorage.getItem('selected_language') || 'en';
+                }
                 const uploadController = new AbortController();
                 uploadTimeoutId = setTimeout(() => uploadController.abort(), 15000);
                 const uploadResp = await fetch(`${apiBase}/upload_document`, {
@@ -393,7 +398,11 @@
                 const topicCount = topics ? topics.length : 6;
                 statusEl.innerHTML = `<span class="text-info"><i class="fa-solid fa-spinner fa-spin me-1"></i> Parsed${coverageBadge} &amp; split into ${topicCount} topics — loading Topic 1 notes, flashcards &amp; quiz...</span>`;
 
-                document.getElementById('resultsSection').classList.remove('d-none');
+                const resultsEl = document.getElementById('resultsSection');
+                if (resultsEl) {
+                    resultsEl.classList.remove('d-none');
+                    if (typeof window.observeNewElements === 'function') window.observeNewElements(resultsEl);
+                }
                 await window.PragyaTopicEngine.init({
                     courseTitle,
                     sourceNamespace: 'doc',
@@ -413,16 +422,24 @@
                 statusEl.innerHTML = `<span class="text-success"><i class="fa-solid fa-circle-check me-1"></i> Ready! Studying Topic 1 of ${loadedTopicCount}. Click <strong>Next Topic</strong> at the bottom of Notes, Flashcards, or Quiz to advance on demand.${coverageNote}</span>`;
             } catch (err) {
                 console.warn("Upload fallback engaged:", err);
-                document.getElementById('resultsSection').classList.remove('d-none');
-                await window.PragyaTopicEngine.init({
-                    courseTitle,
-                    sourceNamespace: 'doc',
-                    sourceIdentity: `${file.name}:${file.size}:fallback`,
-                    topics: null,
-                    pdfText: '',
-                    language: userLang,
-                    mode: 'knowledge-hub'
-                });
+                const resultsEl = document.getElementById('resultsSection');
+                if (resultsEl) {
+                    resultsEl.classList.remove('d-none');
+                    if (typeof window.observeNewElements === 'function') window.observeNewElements(resultsEl);
+                }
+                try {
+                    await window.PragyaTopicEngine.init({
+                        courseTitle,
+                        sourceNamespace: 'doc',
+                        sourceIdentity: `${file.name}:${file.size}:fallback`,
+                        topics: null,
+                        pdfText: '',
+                        language: userLang,
+                        mode: 'knowledge-hub'
+                    });
+                } catch (fallbackErr) {
+                    console.error("Fallback topic init error:", fallbackErr);
+                }
                 const safeTitle = courseTitle.replace(/[<>&"']/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;' }[c]));
                 statusEl.innerHTML = `<span class="text-warning"><i class="fa-solid fa-clock me-1"></i> Engaged offline fast topic roadmap for <strong>${safeTitle}</strong>.</span>`;
             } finally {

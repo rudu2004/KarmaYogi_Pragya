@@ -1,6 +1,8 @@
 import os
 import re
 import sys
+import time
+import asyncio
 import hashlib
 import uuid
 from datetime import datetime, timedelta
@@ -33,6 +35,9 @@ from ai_engine import (
     segment_document_topics,
     generate_topic_syllabus,
     generate_topic_content,
+    _fallback_topic_notes,
+    _fallback_topic_flashcards,
+    _fallback_topic_quiz,
     get_llm_status,
 )
 
@@ -469,7 +474,7 @@ class SyllabusRequest(BaseModel):
 
 class TopicContentRequest(BaseModel):
     course_title: Optional[str] = "Core Competency"
-    topic_title: str
+    topic_title: Optional[str] = "Topic Fundamentals"
     topic_index: Optional[int] = 1
     total_topics: Optional[int] = 6
     pdf_chunk: Optional[str] = ""
@@ -1016,14 +1021,18 @@ def get_course(course_id: str, lang: str = "en", db: sqlite3.Connection = Depend
 @app.post("/syllabus")
 def create_syllabus(req: SyllabusRequest):
     """Generate 5-7 sequential syllabus topics for a course or PDF excerpt."""
-    target = req.topic or req.course_title or "Core Competency Foundations"
+    t0 = time.monotonic()
+    target = (req.topic or req.course_title or "Core Competency Foundations").strip() or "Core Competency Foundations"
     language = req.language or req.lang or "en"
+    print(f"[SYLLABUS] START course='{target}' lang={language} pdf_chars={len(req.pdf_text or '')}", flush=True)
     try:
         topics = generate_topic_syllabus(target, pdf_text=req.pdf_text or "", language=language)
+        print(f"[SYLLABUS] DONE course='{target}' {time.monotonic() - t0:.2f}s topics={len(topics)}", flush=True)
         return {"status": "success", "course_title": target, "topics": topics}
     except Exception as e:
-        print(f"[syllabus endpoint error] {e}")
+        print(f"[SYLLABUS] FALLBACK course='{target}' err={e}", flush=True)
         fallback_topics = segment_document_topics(req.pdf_text or "", target)
+        print(f"[SYLLABUS] DONE course='{target}' {time.monotonic() - t0:.2f}s topics={len(fallback_topics)}", flush=True)
         return {"status": "fallback", "course_title": target, "topics": fallback_topics}
 
 
@@ -1031,131 +1040,101 @@ def create_syllabus(req: SyllabusRequest):
 @app.post("/topic_content")
 def create_topic_content(req: TopicContentRequest):
     """Generate deep notes, 8 flashcards, and 5 MCQs for ONE focused topic."""
+    t0 = time.monotonic()
+    c_title = (req.course_title or "Core Competency").strip() or "Core Competency"
+    t_title = (req.topic_title or "Topic Fundamentals").strip() or "Topic Fundamentals"
+    t_idx = max(1, req.topic_index or 1)
+    t_total = max(1, req.total_topics or 6)
+    pdf_chunk = req.pdf_chunk or ""
     language = req.language or req.lang or "en"
+    mode = req.mode or "all"
+    print(f"[TOPIC] START course='{c_title}' topic='{t_title}' idx={t_idx}/{t_total} chunk_chars={len(pdf_chunk)}", flush=True)
     try:
         content = generate_topic_content(
-            course_title=req.course_title or "Core Competency",
-            topic_title=req.topic_title,
-            topic_index=max(1, req.topic_index or 1),
-            total_topics=max(1, req.total_topics or 6),
-            pdf_chunk=req.pdf_chunk or "",
+            course_title=c_title,
+            topic_title=t_title,
+            topic_index=t_idx,
+            total_topics=t_total,
+            pdf_chunk=pdf_chunk,
             language=language,
-            mode=req.mode or "all",
+            mode=mode,
         )
+        print(f"[TOPIC] DONE topic='{t_title}' {time.monotonic() - t0:.2f}s notes_src={content.get('notes_source')}", flush=True)
         return content
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        print(f"[TOPIC] FALLBACK topic='{t_title}' err={e}", flush=True)
+        fallback = {
+            "course_title": c_title,
+            "topic_title": t_title,
+            "topic_index": t_idx,
+            "total_topics": t_total,
+            "mode": mode,
+            "notes": _fallback_topic_notes(c_title, t_title, t_idx, t_total, pdf_chunk, language),
+            "notes_source": "offline_fallback",
+            "flashcards": _fallback_topic_flashcards(t_title, c_title, pdf_chunk, language),
+            "quiz": _fallback_topic_quiz(t_title, c_title, language),
+            "quiz_source": "offline_fallback",
+        }
+        print(f"[TOPIC] DONE topic='{t_title}' {time.monotonic() - t0:.2f}s notes_src=offline_fallback", flush=True)
+        return fallback
 
 
-@app.post("/api/v1/upload_document")
-@app.post("/upload_document")
-async def upload_document(file: UploadFile = File(...)):
-    """
-    Fast bounded PDF parser (<= 45 pages or <= 30,000 characters, max 20 MB upload)
-    returning extracted text, coverage metadata, and 5-8 structured Document Topics.
-    """
+def _extract_pdf_sync(content: bytes, filename: str) -> Dict[str, Any]:
+    """Bounded synchronous PDF extraction executed in a worker thread."""
     import io
+
     text = ""
-    filename = file.filename or "unknown.pdf"
     page_count = 0
     pages_processed = 0
     truncated = False
-    max_pages = 45
-    max_chars = 30000
-    max_upload_bytes = 20 * 1024 * 1024
+    max_pages = 25
+    max_chars = 15000
+    max_seconds = 4.0
+    start_time = time.monotonic()
 
     try:
-        chunks = []
-        total_read = 0
-        while True:
-            chunk = await file.read(1024 * 1024)
-            if not chunk:
-                break
-            total_read += len(chunk)
-            if total_read > max_upload_bytes:
-                raise HTTPException(status_code=413, detail="Uploaded PDF exceeds 20 MB size limit.")
-            chunks.append(chunk)
-        content = b"".join(chunks)
-
-        if not content:
-            empty_msg = f"[Uploaded file '{filename}' was empty.]"
-            return {
-                "message": "Empty file received",
-                "filename": filename,
-                "char_count": 0,
-                "page_count": 0,
-                "pages_processed": 0,
-                "truncated": False,
-                "page_limit": max_pages,
-                "char_limit": max_chars,
-                "extracted_text": empty_msg,
-                "extracted_text_full": empty_msg,
-                "extracted_text_preview": "",
-                "topics": segment_document_topics("", filename),
-            }
-
-        # ── Primary: bounded pypdf extraction (<1s on large manuals) ──
-        try:
-            from pypdf import PdfReader
-            reader = PdfReader(io.BytesIO(content))
-            page_count = len(reader.pages)
-            if page_count > max_pages:
+        from pypdf import PdfReader
+        reader = PdfReader(io.BytesIO(content))
+        page_count = len(reader.pages)
+        if page_count > max_pages:
+            truncated = True
+        pages_text = []
+        total_chars = 0
+        for page in reader.pages[:max_pages]:
+            if (time.monotonic() - start_time) >= max_seconds:
                 truncated = True
-            pages_text = []
-            total_chars = 0
-            for page in reader.pages[:max_pages]:
-                pages_processed += 1
-                try:
-                    p_txt = (page.extract_text() or "").strip()
-                    if p_txt:
-                        remaining = max_chars - total_chars
-                        if remaining <= 0:
-                            truncated = True
-                            break
-                        if len(p_txt) > remaining:
-                            truncated = True
-                        clipped = p_txt[:remaining]
-                        pages_text.append(clipped)
-                        total_chars += len(clipped)
-                        if total_chars >= max_chars:
-                            if pages_processed < page_count:
-                                truncated = True
-                            break
-                except Exception:
-                    continue
-            if pages_text:
-                text = "\n\n".join(pages_text)[:max_chars]
-        except Exception as e1:
-            print(f"[PDF] pypdf extraction failed: {e1}")
-
-        # ── Fallback: slice raw bytes BEFORE decoding to avoid memory spikes ──
-        if not text or len(text.strip()) < 30:
+                break
+            pages_processed += 1
             try:
-                if len(content) > 120000:
-                    truncated = True
-                decoded = content[:120000].decode("utf-8", errors="ignore")
-                readable = re.findall(r'[\x20-\x7E\u0900-\u097F\n\r\t]{20,}', decoded)
-                if readable:
-                    joined = "\n".join(readable)
-                    if len(joined) > max_chars:
+                p_txt = (page.extract_text() or "").strip()
+                if p_txt:
+                    remaining = max_chars - total_chars
+                    if remaining <= 0:
                         truncated = True
-                    text = joined[:max_chars]
-            except Exception as e2:
-                print(f"[PDF] Fallback text decode failed: {e2}")
+                        break
+                    if len(p_txt) > remaining:
+                        truncated = True
+                    clipped = p_txt[:remaining]
+                    pages_text.append(clipped)
+                    total_chars += len(clipped)
+                    if total_chars >= max_chars:
+                        if pages_processed < page_count:
+                            truncated = True
+                        break
+            except Exception:
+                continue
+        if pages_text:
+            text = "\n\n".join(pages_text)[:max_chars]
+    except Exception as e1:
+        print(f"[UPLOAD] pypdf extraction failed for {filename}: {e1}", flush=True)
 
-        if not text or len(text.strip()) < 30:
-            text = (
-                f"[Document '{filename}' uploaded successfully. Text extraction yielded minimal content. "
-                f"The file may be image-based, scanned, or encrypted. A standard structural overview has been generated for your study.]"
-            )
-    except HTTPException:
-        raise
-    except Exception as e:
-        print(f"[PDF Upload] Critical error: {e}")
-        text = f"[Document upload encountered an issue: {str(e)[:200]}. A fallback overview has been generated for your study.]"
+    if not text or len(text.strip()) < 30:
+        text = (
+            f"[Document '{filename}' uploaded successfully. Text extraction yielded minimal content. "
+            f"The file may be image-based, scanned, or encrypted. A standard structural overview has been generated for your study.]"
+        )
 
     topics = segment_document_topics(text, filename)
-
     return {
         "message": "Document parsed successfully",
         "filename": filename,
@@ -1170,6 +1149,81 @@ async def upload_document(file: UploadFile = File(...)):
         "extracted_text_preview": text[:500] if text else "",
         "topics": topics,
     }
+
+
+@app.post("/api/v1/upload_document")
+@app.post("/upload_document")
+async def upload_document(file: UploadFile = File(...)):
+    """
+    Fast bounded PDF parser (<= 25 pages, <= 15,000 chars, <= 4.0s wall-clock, max 20 MB upload)
+    executed in a worker thread so Uvicorn's event loop never blocks.
+    """
+    t0 = time.monotonic()
+    filename = file.filename or "unknown.pdf"
+    max_pages = 25
+    max_chars = 15000
+    max_upload_bytes = 20 * 1024 * 1024
+
+    chunks = []
+    total_read = 0
+    while True:
+        chunk = await file.read(1024 * 1024)
+        if not chunk:
+            break
+        total_read += len(chunk)
+        if total_read > max_upload_bytes:
+            raise HTTPException(status_code=413, detail="Uploaded PDF exceeds 20 MB size limit.")
+        chunks.append(chunk)
+    content = b"".join(chunks)
+
+    print(f"[UPLOAD] START {filename} {len(content)} bytes", flush=True)
+
+    if not content:
+        empty_msg = f"[Uploaded file '{filename}' was empty.]"
+        topics = segment_document_topics("", filename)
+        print(f"[UPLOAD] DONE {filename} {time.monotonic() - t0:.2f}s char_count=0 topic_count={len(topics)}", flush=True)
+        return {
+            "message": "Empty file received",
+            "filename": filename,
+            "char_count": 0,
+            "page_count": 0,
+            "pages_processed": 0,
+            "truncated": False,
+            "page_limit": max_pages,
+            "char_limit": max_chars,
+            "extracted_text": empty_msg,
+            "extracted_text_full": empty_msg,
+            "extracted_text_preview": "",
+            "topics": topics,
+        }
+
+    try:
+        result = await asyncio.to_thread(_extract_pdf_sync, content, filename)
+    except Exception as e:
+        print(f"[UPLOAD] Critical error for {filename}: {e}", flush=True)
+        fallback_text = f"[Document upload encountered an issue: {str(e)[:200]}. A fallback overview has been generated for your study.]"
+        topics = segment_document_topics(fallback_text, filename)
+        result = {
+            "message": "Document parsed with fallback",
+            "filename": filename,
+            "char_count": len(fallback_text),
+            "page_count": 0,
+            "pages_processed": 0,
+            "truncated": False,
+            "page_limit": max_pages,
+            "char_limit": max_chars,
+            "extracted_text": fallback_text,
+            "extracted_text_full": fallback_text,
+            "extracted_text_preview": fallback_text[:500],
+            "topics": topics,
+        }
+
+    print(
+        f"[UPLOAD] DONE {filename} {time.monotonic() - t0:.2f}s "
+        f"char_count={result['char_count']} topic_count={len(result['topics'])}",
+        flush=True,
+    )
+    return result
 
 # ═══════════════════════════════════════════════════════════════════════════════
 # ─── STATIC FRONTEND SERVING (Single-Service Deployment) ──────────────────────

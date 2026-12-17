@@ -32,14 +32,23 @@ function getUserSession() {
         if (!localStorage.getItem('currentUser') && pragyaUser) localStorage.setItem('currentUser', JSON.stringify(pragyaUser));
     } catch (e) {}
 
+    let parsedPathway = [];
+    try {
+        const rawPathway = localStorage.getItem('active_course_pathway') || sessionStorage.getItem('active_course_pathway') || '[]';
+        const p = JSON.parse(rawPathway);
+        if (Array.isArray(p)) parsedPathway = p;
+    } catch (e) {
+        parsedPathway = [];
+    }
+
     return {
         name: name,
         role: role,
         topic: topic,
         language: language,
-        score: parseInt(localStorage.getItem('diagnostic_score') || '0'),
+        score: parseInt(localStorage.getItem('diagnostic_score') || '0') || 0,
         level: localStorage.getItem('skill_level') || 'Beginner',
-        pathway: JSON.parse(localStorage.getItem('active_course_pathway') || '[]'),
+        pathway: parsedPathway,
         username: (pragyaUser && pragyaUser.username) || localStorage.getItem('current_user_id') || 'ISS_104',
         cadre: (pragyaUser && pragyaUser.cadre) || 'General Cadre',
         department: (pragyaUser && pragyaUser.department) || topic || 'MoSPI',

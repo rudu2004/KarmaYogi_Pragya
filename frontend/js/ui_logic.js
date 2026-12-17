@@ -424,19 +424,16 @@ window.submitDiagnostic = async function () {
         });
         if (resp.ok) {
             const data = await resp.json();
-            if (Array.isArray(data.pathway) && data.pathway.length > 0) {
-                pathway = data.pathway;
-                localStorage.setItem('active_course_pathway', JSON.stringify(data.pathway));
-            } else {
-                localStorage.setItem('active_course_pathway', JSON.stringify(pathway));
-            }
-        } else {
-            localStorage.setItem('active_course_pathway', JSON.stringify(pathway));
+            pathway = _normalizePathway(data && data.pathway, topic);
         }
     } catch (err) {
         console.warn('[submitDiagnostic] Pathway fetch failed or timed out — using fallback:', err.message);
-        localStorage.setItem('active_course_pathway', JSON.stringify(pathway));
     } finally {
+        const serializedPathway = JSON.stringify(pathway);
+        try {
+            localStorage.setItem('active_course_pathway', serializedPathway);
+            sessionStorage.setItem('active_course_pathway', serializedPathway);
+        } catch (_) { }
         if (typeof Swal !== 'undefined') Swal.close();
         const ls = document.getElementById('loadingState');
         if (ls) ls.style.display = 'none';
@@ -492,22 +489,18 @@ window.renderCoursePathway = function () {
     const container = document.getElementById('pathwayCards');
     if (!container) return;
 
-    let pathway = null;
+    const topic = localStorage.getItem('user_topic') || 'Core Governance & Data Foundations';
+    let rawStored = null;
     try {
-        const stored = localStorage.getItem('active_course_pathway');
-        if (stored) {
-            const parsed = JSON.parse(stored);
-            if (Array.isArray(parsed) && parsed.length > 0 && parsed[0].step) {
-                pathway = parsed;
-            }
-        }
-    } catch (e) {
-        console.warn('Could not parse pathway from localStorage');
-    }
+        rawStored = localStorage.getItem('active_course_pathway') || sessionStorage.getItem('active_course_pathway');
+    } catch (_) { }
 
-    if (!pathway) {
-        pathway = _defaultPathway(localStorage.getItem('user_topic') || 'Python & Data Structures');
-    }
+    const pathway = _normalizePathway(rawStored, topic);
+    try {
+        const serialized = JSON.stringify(pathway);
+        localStorage.setItem('active_course_pathway', serialized);
+        sessionStorage.setItem('active_course_pathway', serialized);
+    } catch (_) { }
 
     container.innerHTML = pathway.map((course, index) => {
         const isCompleted = course.status === 'Completed';
@@ -577,11 +570,13 @@ window.renderCoursePathway = function () {
 };
 
 window.markCourseCompleted = function (idx) {
-    let pathway = [];
+    const topic = localStorage.getItem('user_topic') || 'Core Governance & Data Foundations';
+    let rawStored = null;
     try {
-        pathway = JSON.parse(localStorage.getItem('active_course_pathway') || '[]');
-    } catch (e) { }
-    if (!pathway.length) return;
+        rawStored = localStorage.getItem('active_course_pathway') || sessionStorage.getItem('active_course_pathway');
+    } catch (_) { }
+    const pathway = _normalizePathway(rawStored, topic);
+    if (!pathway[idx]) return;
 
     // Mark current course completed
     pathway[idx].status = 'Completed';
@@ -593,7 +588,11 @@ window.markCourseCompleted = function (idx) {
         pathway[idx + 1].badge = 'bg-primary';
     }
 
-    localStorage.setItem('active_course_pathway', JSON.stringify(pathway));
+    try {
+        const serialized = JSON.stringify(pathway);
+        localStorage.setItem('active_course_pathway', serialized);
+        sessionStorage.setItem('active_course_pathway', serialized);
+    } catch (_) { }
     window.renderCoursePathway();
 
     if (typeof Swal !== 'undefined') {
@@ -806,27 +805,40 @@ window.initStudyPage = async function () {
 
     let courseTitle = 'Core Governance & Data Foundations';
     let lang = 'en';
+    const userTopic = localStorage.getItem('user_topic') || '';
+    const pathway = _normalizePathway(
+        localStorage.getItem('active_course_pathway') || sessionStorage.getItem('active_course_pathway'),
+        userTopic || 'Core Governance & Data Foundations'
+    );
+
     try {
         const urlParams = new URLSearchParams(window.location.search);
-        let resolvedTitle = urlParams.get('course');
-        if (!resolvedTitle || resolvedTitle === 'General Knowledge') {
-            let storedPathway = [];
-            try {
-                storedPathway = JSON.parse(localStorage.getItem('active_course_pathway') || '[]');
-            } catch (_) {
-                storedPathway = [];
-            }
-            const activeCourse = Array.isArray(storedPathway)
-                ? (storedPathway.find(c => c && c.status === 'In Progress') || storedPathway[0])
-                : null;
-            if (activeCourse && activeCourse.title) {
-                resolvedTitle = activeCourse.title;
-            } else {
-                resolvedTitle = localStorage.getItem('user_topic') || 'Core Governance & Data Foundations';
-            }
+        const queryCourse = (urlParams.get('course') || '').trim();
+        const savedStudyCourse = (localStorage.getItem('active_study_course') || sessionStorage.getItem('active_study_course') || '').trim();
+        const firstPathwayTitle = (pathway[0] && pathway[0].title) ? String(pathway[0].title).trim() : '';
+
+        if (queryCourse && queryCourse !== 'General Knowledge') {
+            courseTitle = queryCourse;
+        } else if (savedStudyCourse && savedStudyCourse !== 'General Knowledge') {
+            courseTitle = savedStudyCourse;
+        } else if (firstPathwayTitle) {
+            courseTitle = firstPathwayTitle;
+        } else if (userTopic.trim()) {
+            courseTitle = userTopic.trim();
+        } else {
+            courseTitle = 'Core Governance & Data Foundations';
         }
-        courseTitle = resolvedTitle;
-        lang = urlParams.get('lang') || (typeof getUserSession === 'function' && getUserSession().language) || localStorage.getItem('selected_language') || 'en';
+
+        try {
+            localStorage.setItem('active_study_course', courseTitle);
+            sessionStorage.setItem('active_study_course', courseTitle);
+        } catch (_) { }
+
+        let sessionLang = '';
+        try {
+            sessionLang = (typeof getUserSession === 'function' && getUserSession().language) || '';
+        } catch (_) { }
+        lang = urlParams.get('lang') || sessionLang || localStorage.getItem('selected_language') || 'en';
     } catch (e) {
         console.error('[initStudyPage] Failed parsing query/session context:', e);
     }
@@ -836,6 +848,46 @@ window.initStudyPage = async function () {
     if (courseTitleDisplay) courseTitleDisplay.textContent = courseTitle;
     const activeTopicSubtitle = document.getElementById('activeTopicSubtitle');
     if (activeTopicSubtitle) activeTopicSubtitle.textContent = `Preparing syllabus & structured notes for ${courseTitle}...`;
+
+    // Populate Active Course Switcher <select>
+    const switcher = document.getElementById('activeCourseSwitcher');
+    if (switcher) {
+        const optionsList = pathway.map((c, idx) => ({
+            title: c.title,
+            label: `Step ${c.step || idx + 1}: ${c.title}`
+        }));
+        if (courseTitle && !optionsList.some(o => o.title === courseTitle)) {
+            optionsList.unshift({ title: courseTitle, label: `Active: ${courseTitle}` });
+        }
+        switcher.innerHTML = optionsList.map(o =>
+            `<option value="${_escapeHtml(o.title)}">${_escapeHtml(o.label)}</option>`
+        ).join('');
+        switcher.value = courseTitle;
+        switcher.onchange = async function () {
+            const nextCourse = (this.value || '').trim();
+            if (!nextCourse) return;
+            try {
+                localStorage.setItem('active_study_course', nextCourse);
+                sessionStorage.setItem('active_study_course', nextCourse);
+                const nextUrl = new URL(window.location.href);
+                nextUrl.searchParams.set('course', nextCourse);
+                window.history.replaceState({}, '', nextUrl.toString());
+            } catch (_) { }
+            if (courseTitleDisplay) courseTitleDisplay.textContent = nextCourse;
+            if (activeTopicSubtitle) activeTopicSubtitle.textContent = `Preparing syllabus & structured notes for ${nextCourse}...`;
+            try {
+                await window.PragyaTopicEngine.init({
+                    courseTitle: nextCourse,
+                    topics: null,
+                    pdfText: '',
+                    language: lang,
+                    mode: 'study'
+                });
+            } catch (switchErr) {
+                console.error('[activeCourseSwitcher] Failed to switch course:', switchErr);
+            }
+        };
+    }
 
     try {
         await window.PragyaTopicEngine.init({
@@ -2060,6 +2112,49 @@ window.PragyaTopicEngine = (function () {
 })();
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
+function _normalizePathway(rawPathway, topic) {
+    const targetTopic = (topic && String(topic).trim()) || localStorage.getItem('user_topic') || 'Core Governance & Data Foundations';
+    const defaults = _defaultPathway(targetTopic);
+    let parsed = rawPathway;
+    if (typeof rawPathway === 'string' && rawPathway.trim()) {
+        try {
+            parsed = JSON.parse(rawPathway);
+        } catch (_) {
+            parsed = null;
+        }
+    }
+    if (!Array.isArray(parsed) || parsed.length === 0) {
+        return defaults;
+    }
+
+    const normalized = [];
+    for (let i = 0; i < 3; i++) {
+        const src = parsed[i];
+        const def = defaults[i];
+        if (src && typeof src === 'object' && (src.title || src.name)) {
+            const status = src.status || (i === 0 ? 'In Progress' : 'Locked');
+            normalized.push({
+                step: src.step || (i + 1),
+                tier: src.tier || src.difficulty || def.tier,
+                title: String(src.title || src.name),
+                duration: src.duration || def.duration,
+                provider: src.provider || def.provider,
+                status: status,
+                badge: src.badge || (status === 'Completed' ? 'bg-success' : (status === 'In Progress' ? 'bg-primary' : 'bg-secondary')),
+                url: src.url || def.url
+            });
+        } else {
+            normalized.push(def);
+        }
+    }
+
+    if (!normalized.some(c => c.status === 'In Progress' || c.status === 'Completed')) {
+        normalized[0].status = 'In Progress';
+        normalized[0].badge = 'bg-primary';
+    }
+    return normalized;
+}
+
 function _defaultPathway(topic) {
     const targetTopic = topic || localStorage.getItem('user_topic') || 'Python & Data Structures';
     const lang = localStorage.getItem('selected_language') || 'en';
@@ -2145,6 +2240,8 @@ window.sendPragyaQuery = async function () {
     const contextNotes = window._activeStudyNotes || '';
     const lang = (st && st.lang) || urlParams.get('lang') || localStorage.getItem('selected_language') || 'en';
 
+    const chatController = new AbortController();
+    const chatTid = setTimeout(() => chatController.abort(), 14000);
     try {
         const resp = await fetch(`${BACKEND}/pragya_chat`, {
             method: 'POST',
@@ -2154,7 +2251,8 @@ window.sendPragyaQuery = async function () {
                 context_notes: contextNotes,
                 query: query,
                 language: lang
-            })
+            }),
+            signal: chatController.signal
         });
 
         if (!resp.ok) throw new Error('API Error');
@@ -2166,8 +2264,10 @@ window.sendPragyaQuery = async function () {
         aiMsg.innerHTML = `<div class="d-inline-block bg-white border p-2 rounded shadow-sm study-markdown-body" style="max-width: 95%; font-size: 0.9rem;">${formattedReply}</div>`;
     } catch (e) {
         aiMsg.innerHTML = `<div class="d-inline-block bg-white border border-danger text-danger p-2 rounded shadow-sm" style="max-width: 85%; font-size: 0.9rem;">
-            <i class="fa-solid fa-circle-exclamation me-1"></i> Failed to connect to Pragya AI.
+            <i class="fa-solid fa-circle-exclamation me-1"></i> ${e && e.name === 'AbortError' ? 'Pragya AI timed out. Please try again.' : 'Failed to connect to Pragya AI.'}
         </div>`;
+    } finally {
+        clearTimeout(chatTid);
     }
     historyEl.scrollTop = historyEl.scrollHeight;
 };

@@ -828,6 +828,8 @@ Return ONLY a JSON object with key "pathway" containing an array of 3 courses:
         if pathway_list and len(pathway_list) >= 3:
             result = []
             for idx, c in enumerate(pathway_list[:3]):
+                if not isinstance(c, dict):
+                    raise ValueError("Malformed pathway item")
                 step_num = idx + 1
                 if is_hi:
                     default_tier = "चरण 1: आधारशिला" if idx == 0 else ("चरण 2: मुख्य दक्षता" if idx == 1 else "चरण 3: उन्नत विशेषज्ञता")
@@ -840,19 +842,20 @@ Return ONLY a JSON object with key "pathway" containing an array of 3 courses:
                     default_duration = "8-12 Hours" if idx == 0 else ("14-18 Hours" if idx == 1 else "20-25 Hours")
                     default_title = f"Foundations of {topic}" if idx == 0 else (f"Applied {topic} & Algorithmic Problem Solving" if idx == 1 else f"Advanced {topic} & Production Systems")
 
-                title = c.get("title") or default_title
-                duration = c.get("duration") or default_duration
-                provider = c.get("provider") or default_provider
+                title = str(c.get("title") or "").strip() or default_title
+                duration = str(c.get("duration") or "").strip() or default_duration
+                provider = str(c.get("provider") or "").strip() or default_provider
+                tier = str(c.get("tier") or "").strip() or default_tier
                 status = "In Progress" if idx == 0 else "Locked"
                 badge = "bg-primary" if idx == 0 else "bg-secondary"
                 
-                url = c.get("url", "")
+                url = str(c.get("url") or "").strip()
                 if not url or "<URL_ENCODED_COURSE_TITLE>" in url or "https://igotkarmayogi.gov.in" not in url:
                     url = f"https://igotkarmayogi.gov.in/search?q={urllib.parse.quote_plus(title)}"
 
                 result.append({
                     "step": step_num,
-                    "tier": c.get("tier") or default_tier,
+                    "tier": tier,
                     "title": title,
                     "duration": duration,
                     "provider": provider,
@@ -1801,11 +1804,11 @@ def segment_document_topics(text: str, filename: str = "Document") -> List[Dict[
         candidates.append((m.start(), title))
 
     topics: List[Dict[str, Any]] = []
-    if len(candidates) >= 5:
-        # Down-sample evenly to at most 8 topics if many headings matched
-        if len(candidates) > 8:
-            step = len(candidates) / 8.0
-            candidates = [candidates[int(i * step)] for i in range(8)]
+    if len(candidates) >= 4:
+        # Down-sample evenly to at most 6 topics if many headings matched
+        if len(candidates) > 6:
+            step = len(candidates) / 6.0
+            candidates = [candidates[int(i * step)] for i in range(6)]
         for i, (pos, title) in enumerate(candidates):
             end_pos = candidates[i + 1][0] if i + 1 < len(candidates) else len(clean_text)
             chunk = clean_text[pos:end_pos].strip()[:6000]
@@ -1824,8 +1827,8 @@ def segment_document_topics(text: str, filename: str = "Document") -> List[Dict[
             })
         return topics
 
-    # Balanced partitioning into 6 sequential chunks across the extracted text
-    num_chunks = 6 if len(clean_text) >= 3600 else 5
+    # Balanced partitioning into 4-6 sequential chunks across the extracted text
+    num_chunks = 6 if len(clean_text) >= 3600 else (5 if len(clean_text) >= 1500 else 4)
     chunk_size = max(1, len(clean_text) // num_chunks)
     curr_start = 0
     for i in range(num_chunks):
