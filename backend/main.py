@@ -33,6 +33,7 @@ from ai_engine import (
     segment_document_topics,
     generate_topic_syllabus,
     generate_topic_content,
+    get_llm_status,
 )
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -623,6 +624,12 @@ def health_check():
         "timestamp": datetime.now().isoformat(),
         "telemetry_db": os.path.exists(LEDGER_DB),
     }
+
+
+@app.get("/api/llm-status")
+def llm_status():
+    """Return active in-memory circuit-breaker cooldown states for LLM providers (no secrets)."""
+    return get_llm_status()
 
 
 @app.get("/api/telemetry/summary")

@@ -31,17 +31,18 @@
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.min.css" rel="stylesheet">
-    <link href="./css/style.css?v=20261217c" rel="stylesheet">
+    <link href="./css/tailwind-prefixed.min.css?v=20261217f" rel="stylesheet">
+    <link href="./css/style.css?v=20261217f" rel="stylesheet">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
 
     <script defer src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-    <script defer src="./js/auth.js?v=20261217c"></script>
-    <script defer src="./js/api.js?v=20261217c"></script>
-    <script defer src="./js/charts.js?v=20261217c"></script>
-    <script defer src="./js/apple_scroll.js?v=20261217c"></script>
-    <script defer src="./js/ui_logic.js?v=20261217c"></script>
+    <script defer src="./js/auth.js?v=20261217f"></script>
+    <script defer src="./js/api.js?v=20261217f"></script>
+    <script defer src="./js/charts.js?v=20261217f"></script>
+    <script defer src="./js/apple_scroll.js?v=20261217f"></script>
+    <script defer src="./js/ui_logic.js?v=20261217f"></script>
 </head>
 <body>
     <div id="sidebarBackdrop" class="sidebar-backdrop" onclick="toggleMobileSidebar()"></div>
@@ -101,13 +102,34 @@
             </div>
 
             <!-- Hero Readiness Summary Strip -->
-            <div class="readiness-hero-strip animate-fade-in">
-                <div class="row g-3 align-items-center">
-                    <div class="col-6 col-md-3">
-                        <div class="hero-metric-label">Diagnostic Score</div>
-                        <div class="hero-metric-value" id="heroScoreDisplay">0%</div>
+            <div class="readiness-hero-strip animate-fade-in tw:relative tw:overflow-hidden tw:rounded-2xl tw:shadow-md tw:animate-fade-up tw:motion-reduce:animate-none">
+                <!-- Subtle GovTech Geometric Mesh SVG Accent -->
+                <svg class="tw:pointer-events-none tw:absolute tw:inset-y-0 tw:right-0 tw:h-full tw:w-72 tw:opacity-20" viewBox="0 0 320 140" fill="none" aria-hidden="true">
+                    <defs>
+                        <linearGradient id="kpDashMesh" x1="0" y1="0" x2="320" y2="140" gradientUnits="userSpaceOnUse">
+                            <stop offset="0%" stop-color="#F59E0B" stop-opacity="0.55" />
+                            <stop offset="100%" stop-color="#60A5FA" stop-opacity="0.15" />
+                        </linearGradient>
+                    </defs>
+                    <circle cx="265" cy="70" r="88" stroke="url(#kpDashMesh)" stroke-width="1" />
+                    <circle cx="265" cy="70" r="56" stroke="url(#kpDashMesh)" stroke-width="1" stroke-dasharray="4 4" />
+                    <path d="M120 140L210 0M170 140L260 0M220 140L310 0" stroke="url(#kpDashMesh)" stroke-width="0.75" />
+                </svg>
+                <div class="row g-3 align-items-center tw:relative tw:z-10">
+                    <div class="col-12 col-md-4 tw:flex tw:items-center tw:gap-4">
+                        <div class="kp-readiness-gauge tw:relative tw:inline-flex tw:items-center tw:justify-center tw:shrink-0" style="width:78px;height:78px;">
+                            <svg viewBox="0 0 100 100" class="tw:w-full tw:h-full" style="transform:rotate(-90deg);" aria-hidden="true">
+                                <circle cx="50" cy="50" r="42" fill="none" stroke="rgba(255,255,255,0.16)" stroke-width="8"></circle>
+                                <circle class="kp-gauge-arc" cx="50" cy="50" r="42" fill="none" stroke="#F59E0B" stroke-width="8" stroke-linecap="round" stroke-dasharray="263.89" stroke-dashoffset="263.89"></circle>
+                            </svg>
+                            <span class="kp-gauge-value tw:absolute tw:text-sm tw:font-extrabold tw:text-white">0%</span>
+                        </div>
+                        <div>
+                            <div class="hero-metric-label">Diagnostic Score</div>
+                            <div class="hero-metric-value" id="heroScoreDisplay">0%</div>
+                        </div>
                     </div>
-                    <div class="col-6 col-md-3">
+                    <div class="col-6 col-md-2">
                         <div class="hero-metric-label">Assessed Tier</div>
                         <div class="hero-metric-value text-warning" id="heroLevelDisplay">Beginner</div>
                     </div>
@@ -115,7 +137,7 @@
                         <div class="hero-metric-label">Active Competency Domain</div>
                         <div class="hero-metric-value fs-5 text-truncate" id="heroTopicDisplay">Statistical Analysis</div>
                     </div>
-                    <div class="col-6 col-md-2 text-md-end">
+                    <div class="col-12 col-md-2 text-md-end">
                         <div class="hero-metric-label">Benchmark</div>
                         <div class="hero-metric-value text-success fs-5">80% Target</div>
                     </div>
@@ -125,7 +147,7 @@
             <div class="row animate-slide-up">
                 <!-- Competency Profile / Skill Readiness Summary -->
                 <div class="col-lg-6 mb-4">
-                    <div class="card card-karmayogi h-100">
+                    <div class="card card-karmayogi h-100 tw:rounded-2xl tw:bg-white/90 tw:backdrop-blur-md tw:shadow-sm tw:transition tw:hover:-translate-y-0.5 tw:motion-reduce:transition-none">
                         <div class="d-flex justify-content-between align-items-center mb-2">
                             <div>
                                 <h5 class="fw-bold mb-0 text-dark">
@@ -144,7 +166,7 @@
 
                 <!-- iGOT Courses Pathway -->
                 <div class="col-lg-6 mb-4">
-                    <div class="card card-karmayogi h-100">
+                    <div class="card card-karmayogi h-100 tw:rounded-2xl tw:bg-white/90 tw:backdrop-blur-md tw:shadow-sm tw:transition tw:hover:-translate-y-0.5 tw:motion-reduce:transition-none">
                         <div class="d-flex justify-content-between align-items-center mb-1">
                             <h5 class="card-title mb-0" data-i18n="recommended_courses">Targeted iGOT Karmayogi Courses</h5>
                             <span class="badge bg-light text-primary border">3-Tier Mastery</span>

@@ -33,19 +33,22 @@
     <!-- SweetAlert2 CSS -->
     <link href="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.min.css" rel="stylesheet">
     <!-- Custom CSS -->
-    <link href="./css/style.css?v=20261217c" rel="stylesheet">
+    <link href="./css/tailwind-prefixed.min.css?v=20261217f" rel="stylesheet">
+    <link href="./css/style.css?v=20261217f" rel="stylesheet">
 
     <!-- Scripts (Deferred) -->
     <script defer src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/marked@15.0.12/marked.min.js"></script>
-    <script defer src="./js/auth.js?v=20261217c"></script>
-    <script defer src="./js/api.js?v=20261217c"></script>
-    <script defer src="./js/apple_scroll.js?v=20261217c"></script>
-    <script defer src="./js/ui_logic.js?v=20261217c"></script>
+    <script defer src="./js/auth.js?v=20261217f"></script>
+    <script defer src="./js/api.js?v=20261217f"></script>
+    <script defer src="./js/apple_scroll.js?v=20261217f"></script>
+    <script defer src="./js/ui_logic.js?v=20261217f"></script>
 </head>
 
 <body>
+    <!-- Thin Top Reading Progress Bar -->
+    <div id="readingProgressBar" class="tw:fixed tw:top-0 tw:left-0 tw:right-0 tw:h-1 tw:z-[1100] tw:origin-left tw:bg-gradient-to-r tw:from-navy-600 tw:via-saffron tw:to-emerald-gov tw:pointer-events-none" style="transform: scaleX(0);"></div>
     <div id="sidebarBackdrop" class="sidebar-backdrop" onclick="toggleMobileSidebar()"></div>
     <div class="app-container">
         <!-- Sidebar -->
@@ -103,8 +106,14 @@
             </div>
 
             <!-- Interactive Topic Syllabus Stepper -->
-            <div class="topic-stepper-wrapper mb-4 animate-fade-in" id="topicStepperWrapper">
-                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+            <div class="topic-stepper-wrapper mb-4 animate-fade-in tw:relative tw:overflow-hidden tw:rounded-2xl tw:bg-white/90 tw:backdrop-blur-md tw:shadow-sm tw:animate-fade-up tw:motion-reduce:animate-none" id="topicStepperWrapper">
+                <!-- Subtle GovTech Geometric SVG Accent -->
+                <svg class="tw:pointer-events-none tw:absolute tw:top-0 tw:right-0 tw:h-full tw:w-52 tw:opacity-15" viewBox="0 0 220 110" fill="none" aria-hidden="true">
+                    <circle cx="185" cy="25" r="65" stroke="#1E3A8A" stroke-width="1" />
+                    <circle cx="185" cy="25" r="38" stroke="#D97706" stroke-width="1" stroke-dasharray="3 3" />
+                    <path d="M110 110L175 0M145 110L210 0" stroke="#1E3A8A" stroke-width="0.75" />
+                </svg>
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2 tw:relative tw:z-10">
                     <div>
                         <span class="small fw-bold text-uppercase text-muted letter-spacing-1">
                             <i class="fa-solid fa-layer-group text-primary me-1"></i> Progressive Topic Roadmap
@@ -263,12 +272,21 @@
 
         </div>
 
-        <!-- Pragya AI Floating Action Button -->
-        <button class="btn btn-warning rounded-circle shadow-lg position-fixed"
-            style="bottom: 30px; right: 30px; width: 60px; height: 60px; z-index: 1040;" type="button"
-            data-bs-toggle="offcanvas" data-bs-target="#pragyaChatDrawer" aria-controls="pragyaChatDrawer">
-            <i class="fa-solid fa-robot fa-2x text-white" style="margin-top: 3px;"></i>
-        </button>
+        <!-- Pragya AI Floating Action Button (Sovereign-Navy/Gold Glass Orb) -->
+        <div class="tw:fixed tw:bottom-7 tw:right-7 tw:z-[1040] tw:group tw:flex tw:items-center tw:gap-2.5">
+            <span class="tw:pointer-events-none tw:hidden tw:sm:inline-flex tw:items-center tw:rounded-full tw:bg-navy-900/95 tw:text-white tw:text-xs tw:font-semibold tw:px-3 tw:py-1.5 tw:shadow-lg tw:border tw:border-saffron/40 tw:opacity-0 tw:translate-x-2 tw:transition-all tw:duration-200 tw:group-hover:opacity-100 tw:group-hover:translate-x-0 tw:motion-reduce:transition-none">
+                Ask Pragya AI
+            </span>
+            <button class="tw:relative tw:flex tw:items-center tw:justify-center tw:w-14 tw:h-14 tw:rounded-full tw:bg-gradient-to-br tw:from-navy-800 tw:to-navy-900 tw:text-amber-300 tw:border tw:border-saffron/60 tw:shadow-xl tw:backdrop-blur-md tw:transition tw:duration-200 tw:hover:-translate-y-0.5 tw:hover:shadow-2xl tw:focus-visible:outline-2 tw:focus-visible:outline-saffron tw:motion-reduce:transition-none"
+                type="button"
+                data-bs-toggle="offcanvas" data-bs-target="#pragyaChatDrawer" aria-controls="pragyaChatDrawer" aria-label="Open Pragya AI Assistant">
+                <span class="tw:pointer-events-none tw:absolute tw:inset-0 tw:rounded-full tw:border-2 tw:border-saffron/45 tw:animate-orb-pulse tw:motion-reduce:animate-none" aria-hidden="true"></span>
+                <svg class="tw:w-6 tw:h-6 tw:relative tw:z-10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 3l1.8 4.2L18 9l-4.2 1.8L12 15l-1.8-4.2L6 9l4.2-1.8L12 3z" />
+                    <path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15z" />
+                </svg>
+            </button>
+        </div>
 
         <!-- Pragya AI Offcanvas Drawer -->
         <div class="offcanvas offcanvas-end shadow" tabindex="-1" id="pragyaChatDrawer"

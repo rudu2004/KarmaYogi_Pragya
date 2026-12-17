@@ -7,26 +7,13 @@
     <meta name="description" content="Authentication portal for Karmayogi Pragya — National Civil Services Statistical Competency Platform. Sign in as Officer or Supervisor.">
     <link rel="icon" type="image/png" href="./logo.png">
 
-    <!-- Tailwind CSS -->
-    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Compiled Tailwind CSS v4 (Standalone) -->
+    <link href="./css/tailwind-standalone.min.css?v=20261217f" rel="stylesheet">
     <!-- Plus Jakarta Sans + Noto Sans Devanagari Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Noto+Sans+Devanagari:wght@400;500;600;700&display=swap" rel="stylesheet">
     <!-- FontAwesome 6 -->
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" rel="stylesheet">
-
-    <script>
-        tailwind.config = {
-            theme: {
-                extend: {
-                    fontFamily: { sans: ['Plus Jakarta Sans', 'Noto Sans Devanagari', 'system-ui', 'sans-serif'] },
-                    colors: {
-                        navy: { 50: '#f0f4fa', 100: '#dbe4f3', 200: '#b7c9e7', 400: '#4f6eb5', 600: '#1e3a8a', 800: '#13233f', 900: '#0a1628' },
-                    }
-                }
-            }
-        }
-    </script>
 
     <style>
         * { font-family: 'Plus Jakarta Sans', 'Noto Sans Devanagari', system-ui, sans-serif; }
@@ -145,10 +132,16 @@
     <div id="toast" class="toast"></div>
 
     <!-- Main Login Card -->
-    <div class="login-card p-8 animate-in">
+    <div class="login-card p-8 animate-in relative overflow-hidden">
+        <!-- Subtle GovTech Geometric SVG Accent -->
+        <svg class="pointer-events-none absolute -top-6 -right-6 h-44 w-44 opacity-15" viewBox="0 0 180 180" fill="none" aria-hidden="true">
+            <circle cx="135" cy="45" r="70" stroke="#1E3A8A" stroke-width="1" />
+            <circle cx="135" cy="45" r="42" stroke="#D97706" stroke-width="1" stroke-dasharray="3 3" />
+            <path d="M40 0L180 140M75 0L180 105" stroke="#1E3A8A" stroke-width="0.75" />
+        </svg>
 
         <!-- Brand Header -->
-        <div class="text-center mb-7">
+        <div class="text-center mb-7 relative z-10">
             <div class="flex items-center justify-center gap-3 mb-3">
                 <img src="./logo.png" alt="Karmayogi Pragya" class="h-12 w-auto" onerror="this.style.display='none'">
             </div>

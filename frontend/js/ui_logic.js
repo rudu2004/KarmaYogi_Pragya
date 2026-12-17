@@ -831,9 +831,11 @@ window.initStudyPage = async function () {
         console.error('[initStudyPage] Failed parsing query/session context:', e);
     }
 
-    // Hydrate visible title immediately before any async work
+    // Hydrate visible title & subtitle immediately before any async work
     const courseTitleDisplay = document.getElementById('courseTitleDisplay');
     if (courseTitleDisplay) courseTitleDisplay.textContent = courseTitle;
+    const activeTopicSubtitle = document.getElementById('activeTopicSubtitle');
+    if (activeTopicSubtitle) activeTopicSubtitle.textContent = `Preparing syllabus & structured notes for ${courseTitle}...`;
 
     try {
         await window.PragyaTopicEngine.init({
@@ -1499,7 +1501,10 @@ window.PragyaTopicEngine = (function () {
         if (!container) return;
         const notesHtml = window.renderFormattedMarkdown(content.notes || '');
         const footerHtml = _renderNextTopicFooter('notes');
-        container.innerHTML = `<div class="study-markdown-body">${notesHtml}</div>${footerHtml}`;
+        const statusPill = content.is_client_fallback
+            ? `<div class="mb-3"><span class="badge rounded-pill bg-warning-subtle text-warning-emphasis border border-warning-subtle px-3 py-1 small"><i class="fa-solid fa-bolt me-1"></i> ${content._fallback_reason === 'timeout' ? 'Fast Offline Notes Loaded (14s Timeout Fallback)' : 'Fast Offline Notes Loaded'}</span></div>`
+            : '';
+        container.innerHTML = `${statusPill}<div class="study-markdown-body">${notesHtml}</div>${footerHtml}`;
 
         // Expose plain text cleanly to Voice Tutor & Pragya AI
         const tmp = document.createElement('div');
@@ -1707,7 +1712,7 @@ window.PragyaTopicEngine = (function () {
                 stepperTrack.innerHTML = _buildSkeletonHTML('pills');
             }
             const controller = new AbortController();
-            const tid = setTimeout(() => controller.abort(), 22000);
+            const tid = setTimeout(() => controller.abort(), 14000);
             try {
                 const resp = await fetch(`${BACKEND}/syllabus`, {
                     method: 'POST',
@@ -1792,6 +1797,7 @@ window.PragyaTopicEngine = (function () {
         const cKey = _contentKey(st.sourceKey, st.syllabusVer, topicObj.title, idx1, st.lang);
 
         let content = null;
+        let timedOut = false;
         if (!forceRefresh) {
             try {
                 const rawCached = localStorage.getItem(cKey);
@@ -1813,7 +1819,7 @@ window.PragyaTopicEngine = (function () {
             if (quizEl) quizEl.innerHTML = _buildSkeletonHTML('quiz');
 
             const controller = new AbortController();
-            const tid = setTimeout(() => controller.abort(), 25000);
+            const tid = setTimeout(() => controller.abort(), 14000);
             try {
                 const resp = await fetch(`${BACKEND}/topic_content`, {
                     method: 'POST',
@@ -1834,6 +1840,7 @@ window.PragyaTopicEngine = (function () {
                     if (data && data.notes) content = data;
                 }
             } catch (e) {
+                timedOut = e && e.name === 'AbortError';
                 console.warn('[PragyaTopicEngine] Topic fetch fallback engaged:', e.message);
             } finally {
                 clearTimeout(tid);
@@ -1846,6 +1853,7 @@ window.PragyaTopicEngine = (function () {
         const fallbackContent = _localTopicContentFallback(st.courseTitle, topicObj, idx1, total, st.lang);
         if (!content) {
             content = fallbackContent;
+            content._fallback_reason = timedOut ? 'timeout' : 'offline';
         } else {
             if (!Array.isArray(content.flashcards) || content.flashcards.length === 0) {
                 content.flashcards = fallbackContent.flashcards;

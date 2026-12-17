@@ -1,0 +1,65 @@
+@import "tailwindcss";
+@source "../login.html";
+@source "../admin.html";
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", "Noto Sans Devanagari", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --color-navy: #0a1628;
+  --color-navy-50: #f0f4fa;
+  --color-navy-100: #dbe4f3;
+  --color-navy-200: #b7c9e7;
+  --color-navy-400: #4f6eb5;
+  --color-navy-600: #1e3a8a;
+  --color-navy-800: #13233f;
+  --color-navy-900: #0a1628;
+  --color-saffron: #d97706;
+  --color-emerald-gov: #059669;
+  --color-deficit: #dc2626;
+  --color-adequate: #d97706;
+  --color-proficient: #059669;
+
+  --animate-fade-up: kpFadeUp 0.48s cubic-bezier(0.16, 1, 0.3, 1) both;
+  --animate-shimmer: kpShimmer 1.45s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  --animate-gauge-draw: kpGaugeDraw 1.1s cubic-bezier(0.16, 1, 0.3, 1) both;
+  --animate-orb-pulse: kpOrbPulse 2.8s ease-in-out infinite;
+}
+
+@keyframes kpFadeUp {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes kpShimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+@keyframes kpGaugeDraw {
+  from {
+    stroke-dashoffset: var(--kp-gauge-circumference, 264);
+  }
+  to {
+    stroke-dashoffset: var(--kp-gauge-offset, 264);
+  }
+}
+
+@keyframes kpOrbPulse {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.55;
+  }
+  50% {
+    transform: scale(1.16);
+    opacity: 0.15;
+  }
+}

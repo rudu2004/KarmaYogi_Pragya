@@ -46,3 +46,7 @@ backend/*.db
 
 # Local AI context dump
 GEMINI_PROJECT_CONTEXT.md
+
+# Node / Tailwind standalone binaries
+node_modules/
+*.exe

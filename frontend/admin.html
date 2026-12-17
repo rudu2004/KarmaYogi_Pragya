@@ -31,32 +31,17 @@
     <meta name="description" content="Real-time supervisor telemetry dashboard for monitoring MoSPI officer competency, deficit alerts, and targeted interventions.">
     <link rel="icon" type="image/png" href="./logo.png">
 
-    <!-- Tailwind CSS -->
-    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Compiled Tailwind CSS v4 (Standalone) -->
+    <link href="./css/tailwind-standalone.min.css?v=20261217f" rel="stylesheet">
     <!-- Plus Jakarta Sans + Noto Sans Devanagari Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Noto+Sans+Devanagari:wght@400;500;600;700&display=swap" rel="stylesheet">
     <!-- FontAwesome 6 -->
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" rel="stylesheet">
 
-    <script>
-        tailwind.config = {
-            theme: {
-                extend: {
-                    fontFamily: { sans: ['Plus Jakarta Sans', 'Noto Sans Devanagari', 'system-ui', 'sans-serif'] },
-                    colors: {
-                        navy: { 50: '#f0f4fa', 100: '#dbe4f3', 200: '#b7c9e7', 400: '#4f6eb5', 600: '#1e3a8a', 800: '#13233f', 900: '#0a1628' },
-                        deficit: '#dc2626',
-                        adequate: '#d97706',
-                        proficient: '#059669',
-                    }
-                }
-            }
-        }
-    </script>
-
     <style>
         * { font-family: 'Plus Jakarta Sans', 'Noto Sans Devanagari', system-ui, sans-serif; }
+        html, body { max-width: 100%; overflow-x: clip; }
         body { background: #F6F8FC; }
 
         /* Sidebar */
@@ -81,7 +66,7 @@
             border-left: 3px solid #f59e0b;
         }
 
-        .main-area { margin-left: 264px; min-height: 100vh; }
+        .main-area { margin-left: 264px; min-height: 100vh; max-width: 100%; overflow-x: clip; }
         @media (max-width: 992px) {
             .sidebar { transform: translateX(-100%); }
             .sidebar.open { transform: translateX(0); }
@@ -185,25 +170,25 @@
     <!-- ═══ MAIN CONTENT ═══ -->
     <div class="main-area">
         <!-- Top Bar -->
-        <header class="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-slate-200 px-4 lg:px-8 py-4 flex items-center justify-between gap-2">
-            <div class="flex items-center gap-3">
-                <button onclick="toggleAdminSidebar()" class="lg:hidden p-2 rounded-lg border border-slate-200 text-navy-900 hover:bg-slate-50" aria-label="Toggle Menu">
+        <header class="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-slate-200 px-3 sm:px-4 lg:px-8 py-3 sm:py-4 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2 sm:gap-3 min-w-0">
+                <button onclick="toggleAdminSidebar()" class="lg:hidden p-2 rounded-lg border border-slate-200 text-navy-900 hover:bg-slate-50 flex-shrink-0" aria-label="Toggle Menu">
                     <i class="fa-solid fa-bars"></i>
                 </button>
-                <i class="fa-solid fa-satellite-dish text-navy-600 text-lg"></i>
-                <h2 class="text-base lg:text-lg font-bold text-navy-900">Supervisor Telemetry Dashboard</h2>
-                <span id="connectionStatus" class="flex items-center gap-1.5 ml-3 text-xs font-medium text-slate-500">
+                <i class="fa-solid fa-satellite-dish text-navy-600 text-lg hidden sm:inline-block flex-shrink-0"></i>
+                <h2 class="text-sm sm:text-base lg:text-lg font-bold text-navy-900 truncate">Supervisor Telemetry Dashboard</h2>
+                <span id="connectionStatus" class="hidden sm:flex items-center gap-1.5 ml-2 text-xs font-medium text-slate-500 flex-shrink-0">
                     <span class="status-dot offline" id="statusDot"></span>
                     <span id="statusText">Connecting…</span>
                 </span>
             </div>
-            <div class="flex items-center gap-3">
-                <span id="lastUpdated" class="text-xs text-slate-400"></span>
-                <button onclick="refreshDashboard()" class="flex items-center gap-2 px-3 py-1.5 text-sm font-medium text-navy-600 bg-navy-50 hover:bg-navy-100 rounded-lg transition-colors" id="refreshBtn">
-                    <i class="fa-solid fa-arrows-rotate text-xs"></i> Refresh
+            <div class="flex items-center gap-2 sm:gap-3 flex-shrink-0">
+                <span id="lastUpdated" class="hidden md:inline text-xs text-slate-400"></span>
+                <button onclick="refreshDashboard()" class="flex items-center gap-2 px-2.5 sm:px-3 py-1.5 text-sm font-medium text-navy-600 bg-navy-50 hover:bg-navy-100 rounded-lg transition-colors" id="refreshBtn" aria-label="Refresh Dashboard">
+                    <i class="fa-solid fa-arrows-rotate text-xs"></i> <span class="hidden sm:inline">Refresh</span>
                 </button>
-                <div class="h-5 w-px bg-slate-200"></div>
-                <div class="flex items-center gap-2" id="userInfoBar">
+                <div class="hidden md:block h-5 w-px bg-slate-200"></div>
+                <div class="hidden md:flex items-center gap-2" id="userInfoBar">
                     <div class="w-8 h-8 rounded-full bg-navy-100 flex items-center justify-center">
                         <i class="fa-solid fa-user-shield text-navy-600 text-xs"></i>
                     </div>
@@ -212,18 +197,18 @@
                         <div class="text-[11px] text-slate-400" id="topbarUserDesig">—</div>
                     </div>
                 </div>
-                <button onclick="signOut()" class="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-red-500 hover:text-red-700 bg-red-50 hover:bg-red-100 rounded-lg transition-colors" title="Sign Out">
-                    <i class="fa-solid fa-right-from-bracket"></i> Sign Out
+                <button onclick="signOut()" class="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs font-medium text-red-500 hover:text-red-700 bg-red-50 hover:bg-red-100 rounded-lg transition-colors" title="Sign Out">
+                    <i class="fa-solid fa-right-from-bracket"></i> <span class="hidden sm:inline">Sign Out</span>
                 </button>
             </div>
         </header>
 
         <!-- Dashboard Body -->
-        <main class="px-8 py-6 max-w-[1400px] mx-auto" id="dashboardBody">
+        <main class="px-4 sm:px-8 py-6 max-w-[1400px] mx-auto" id="dashboardBody">
 
             <!-- TABS -->
-            <div class="mb-6 border-b border-slate-200">
-                <nav class="-mb-px flex space-x-8" aria-label="Tabs">
+            <div class="mb-6 border-b border-slate-200 overflow-x-auto">
+                <nav class="-mb-px flex space-x-4 sm:space-x-8" aria-label="Tabs">
                     <button onclick="switchTab('overview')" id="tab-btn-overview" class="tab-btn active-tab whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm border-navy-600 text-navy-600">
                         <i class="fa-solid fa-chart-pie mr-2"></i>Overview
                     </button>
@@ -364,7 +349,7 @@
     </div>
 
     <!-- ═══ AUTH & UI SCRIPTS ═══ -->
-    <script src="./js/auth.js?v=20261217c"></script>
+    <script src="./js/auth.js?v=20261217f"></script>
     <script>
     // ─── EMBEDDED FALLBACK DATA ──────────────────────────────────────────
     // Identical structure to /api/telemetry/summary response.
